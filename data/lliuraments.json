@@ -1,0 +1,28 @@
+{
+  "practices": [
+    { "id": 1, "title": "Arrays and strings", "dueDate": "2026-10-15" },
+    { "id": 2, "title": "Recursion", "dueDate": "2026-11-05" },
+    { "id": 3, "title": "Sorting algorithms", "dueDate": "2026-11-25" }
+  ],
+  "students": [
+    { "id": 1, "name": "Aitana Ruiz", "group": "DAM1" },
+    { "id": 2, "name": "Marc Soler", "group": "DAM1" },
+    { "id": 3, "name": "Laia Ferrer", "group": "DAM1" },
+    { "id": 4, "name": "Nerea Bosch", "group": "DAM2" },
+    { "id": 5, "name": "Pol Vidal", "group": "DAM2" }
+  ],
+  "deliveries": [
+    { "studentId": 1, "practiceId": 1, "date": "2026-10-12" },
+    { "studentId": 1, "practiceId": 2, "date": "2026-11-08" },
+    { "studentId": 1, "practiceId": 3, "date": "2026-11-25" },
+    { "studentId": 2, "practiceId": 1, "date": "2026-10-20" },
+    { "studentId": 2, "practiceId": 2, "date": "2026-11-03" },
+    { "studentId": 2, "practiceId": 3, "date": "2026-11-28" },
+    { "studentId": 3, "practiceId": 1, "date": "2026-10-14" },
+    { "studentId": 3, "practiceId": 2, "date": "2026-11-05" },
+    { "studentId": 4, "practiceId": 2, "date": "2026-11-10" },
+    { "studentId": 4, "practiceId": 3, "date": "2026-11-24" },
+    { "studentId": 5, "practiceId": 1, "date": "2026-10-18" },
+    { "studentId": 5, "practiceId": 3, "date": "2026-11-27" }
+  ]
+}

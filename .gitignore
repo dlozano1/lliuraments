@@ -1,0 +1,36 @@
+# Sistema operatiu
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Editors / IDEs
+.vscode/
+.idea/
+*.swp
+
+# Entorns virtuals / dependències Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+*.egg-info/
+
+# Node.js
+node_modules/
+npm-debug.log*
+yarn-error.log*
+package-lock.json
+yarn.lock
+
+# Builds i artefactes
+dist/
+build/
+*.log
+*.tmp
+
+# Entorns i secrets
+.env
+.env.*
+*.pem
+*.key
