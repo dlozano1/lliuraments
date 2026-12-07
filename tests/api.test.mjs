@@ -116,6 +116,32 @@ test("a path with .. cannot escape webs/ (data file is never served)", async () 
   }
 });
 
+test("a malformed percent-encoded path answers 400 and the server stays up", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "lliuraments-"));
+  const dataFile = join(dir, "lliuraments.json");
+  await copyFile(join(here, "..", "data", "lliuraments.json"), dataFile);
+  const before = await readFile(dataFile, "utf8");
+
+  try {
+    await withServer(dataFile, async (base) => {
+      // Decoding this path throws; it must become a 400, not a crash.
+      const response = await fetch(`${base}/%E0%A4%A`);
+      assert.equal(response.status, 400);
+      const body = await response.json();
+      assert.equal(typeof body.error, "string");
+
+      // The same server still answers the API afterwards.
+      const alive = await fetch(`${base}/api/data`, { cache: "no-store" });
+      assert.equal(alive.status, 200);
+
+      const after = await readFile(dataFile, "utf8");
+      assert.equal(after, before, "the data file must not change");
+    });
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
 test("no request modifies the real data/lliuraments.json", async () => {
   const before = await readFile(realDataFile, "utf8");
 

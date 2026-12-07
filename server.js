@@ -42,8 +42,22 @@ export function createServer(dataFile, websDir = fileURLToPath(new URL("./webs",
   const root = resolve(websDir);
 
   return createHttpServer((request, response) => {
-    const url = new URL(request.url, "http://localhost");
-    const pathname = decodeURIComponent(url.pathname);
+    // A malformed request target or percent-encoding must not crash the
+    // server: answer 400 instead.
+    let pathname;
+    try {
+      pathname = decodeURIComponent(new URL(request.url, "http://localhost").pathname);
+    } catch {
+      sendJson(response, 400, { error: "Bad request" });
+      return;
+    }
+
+    // A NUL byte cannot be part of a served path; refuse it instead of letting
+    // `fs` throw synchronously.
+    if (pathname.includes("\0")) {
+      sendJson(response, 400, { error: "Bad request" });
+      return;
+    }
 
     // Reject oversized bodies before anything else, with no data change.
     const lengthHeader = Number(request.headers["content-length"]);

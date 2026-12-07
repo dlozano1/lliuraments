@@ -30,6 +30,11 @@
   box-sizing: border-box;
 }
 
+/* `hidden` must win even when a display rule is set by a media query. */
+[hidden] {
+  display: none !important;
+}
+
 html {
   font-size: 16px;
 }
@@ -259,7 +264,7 @@ footer {
     color: var(--muted);
     font-weight: 600;
     white-space: normal;
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
   }
 
   .cell {
