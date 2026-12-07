@@ -1,0 +1,269 @@
+/* Lliuraments — mobile-first, accessible styling.
+   Colours, spacing and radii are defined once on :root. */
+
+:root {
+  --page-bg: #eef1f4;
+  --card-bg: #ffffff;
+  --border: #d9dee3;
+  --text: #1f2933;
+  --muted: #5b6672;
+
+  --done-bg: #e6f6ec;
+  --done-fg: #14663a;
+  --late-bg: #fdf1dc;
+  --late-fg: #8a5300;
+  --pending-bg: #eceff1;
+  --pending-fg: #4b5563;
+
+  --radius: 12px;
+  --radius-sm: 6px;
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  font-size: 16px;
+}
+
+body {
+  margin: 0;
+  background: var(--page-bg);
+  color: var(--text);
+  font-family: var(--font);
+  line-height: 1.5;
+}
+
+header,
+main,
+footer {
+  max-width: 1280px;
+  margin-inline: auto;
+  padding-inline: var(--space-4);
+}
+
+header {
+  padding-block: var(--space-5) var(--space-4);
+}
+
+header h1 {
+  margin: 0;
+  font-size: 1.5rem;
+}
+
+.subtitle {
+  margin: var(--space-1) 0 0;
+  color: var(--muted);
+}
+
+main {
+  padding-block: var(--space-4);
+}
+
+footer {
+  padding-block: var(--space-4);
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+/* Each block is a card. */
+.card {
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: var(--space-4);
+}
+
+.card h2 {
+  margin: 0 0 var(--space-4);
+  font-size: 1.125rem;
+}
+
+.status {
+  margin-bottom: var(--space-4);
+  color: var(--muted);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  clip-path: inset(50%);
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+/* --- Table -------------------------------------------------------------- */
+
+.table-scroll {
+  overflow-x: auto;
+}
+
+.matrix {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.matrix th,
+.matrix td {
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: middle;
+}
+
+/* The student-name column and the empty corner stay fixed while scrolling. */
+.matrix th[scope="row"],
+.matrix thead th:first-child {
+  position: sticky;
+  left: 0;
+  background: var(--card-bg);
+  z-index: 1;
+}
+
+.matrix th[scope="col"] {
+  max-width: 200px;
+  background: #f4f6f8;
+}
+
+.practice-title {
+  white-space: normal;
+  font-weight: 600;
+}
+
+.practice-date {
+  display: block;
+  margin-top: var(--space-1);
+  font-size: 0.75rem;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.matrix th[scope="row"] {
+  max-width: 280px;
+  font-weight: 600;
+}
+
+/* Inside a cell the state and the date sit side by side, never stacked. */
+.cell {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 24px;
+}
+
+.cell-date {
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+/* States are shown as badges; the text is always present. */
+.badge {
+  display: inline-block;
+  padding: 2px var(--space-2);
+  border-radius: var(--radius-sm);
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.badge--done {
+  background: var(--done-bg);
+  color: var(--done-fg);
+}
+
+.badge--late {
+  background: var(--late-bg);
+  color: var(--late-fg);
+}
+
+.badge--pending {
+  background: var(--pending-bg);
+  color: var(--pending-fg);
+}
+
+/* --- Mobile (below 700px): the table becomes one card per student ------- */
+
+@media (max-width: 699px) {
+  .table-scroll {
+    overflow-x: visible;
+  }
+
+  .matrix,
+  .matrix thead,
+  .matrix tbody,
+  .matrix tr,
+  .matrix th,
+  .matrix td {
+    display: block;
+    width: auto;
+  }
+
+  /* The practice headers stay visible, stacked as blocks before the cards. */
+  .matrix thead {
+    margin-bottom: var(--space-4);
+  }
+
+  .matrix thead th {
+    position: static;
+    max-width: none;
+    border: 0;
+    background: transparent;
+  }
+
+  /* The empty corner is hidden on mobile; only the practice headers show. */
+  .matrix thead th:first-child {
+    display: none;
+  }
+
+  /* Each student row is a card. */
+  .matrix tbody tr {
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    margin-bottom: var(--space-4);
+    padding: var(--space-2) var(--space-3);
+    background: var(--card-bg);
+  }
+
+  /* The name takes the full width at the top of the card. */
+  .matrix th[scope="row"] {
+    position: static;
+    max-width: none;
+    border-bottom: 1px solid var(--border);
+    background: var(--card-bg);
+  }
+
+  /* Each data cell is one line: label on the left, content on the right. */
+  .matrix td[data-label] {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+  }
+
+  .matrix td[data-label]::before {
+    content: attr(data-label);
+    flex: 0 0 50%;
+    min-width: 50%;
+    color: var(--muted);
+    font-weight: 600;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .cell {
+    justify-content: flex-end;
+    flex: 1 1 auto;
+  }
+}

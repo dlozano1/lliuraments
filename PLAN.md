@@ -8,21 +8,21 @@
 
 ```
 /
-├── server.js                 # Node server: node:http + node:fs only, port 3000
-├── package.json              # scripts: "start": "node server.js", "test": "node --test test/"
+├── server.js                 # Node server: Node built-ins only (node:http, node:fs, node:path…), port 3000
+├── package.json              # scripts: "start": "node server.js", "test": "node --test"
 ├── data/
 │   └── lliuraments.json      # the whole database
 ├── webs/
 │   ├── index.html            # single page
 │   ├── styles.css            # clean, mobile-first, accessible styling
-│   ├── core.js               # pure domain logic (ESM, shared by browser and tests)
-│   └── app.js                # page glue: fetch + DOM rendering only
-└── test/
-    ├── core.test.js          # unit tests for core.js
-    └── server.test.js        # API tests against a temp data file
+│   ├── lliuraments.js        # pure domain logic (ESM, shared by browser and tests)
+│   └── main.js               # page glue: fetch + DOM rendering only
+└── tests/
+    ├── lliuraments.test.mjs  # unit tests for lliuraments.js
+    └── api.test.mjs          # API tests against a temp copy of the data file
 ```
 
-Key separation: `core.js` holds all domain logic as pure functions (status derivation, counters, percentages, id allocation, mutation helpers on plain objects). `server.js` imports it for API handling; `test/core.test.js` imports it directly. `app.js` only fetches and renders.
+Key separation: `webs/lliuraments.js` holds all domain logic as pure functions (status derivation, counters, percentages, id allocation, mutation helpers on plain objects) and is an ES module shared by the browser and the tests. `server.js` imports it for API handling; `tests/lliuraments.test.mjs` imports it directly. `webs/main.js` only fetches and renders. `server.js` exports `createServer(dataFile)`, which returns the server without listening; it listens — on the `PORT` env var or 3000, with `data/lliuraments.json` — only when run directly, so tests can boot it on an ephemeral port with a temp data file. No web file lives at the repository root.
 
 ## Data model
 
@@ -44,7 +44,7 @@ Key separation: `core.js` holds all domain logic as pure functions (status deriv
 
 | Method + path | Effect |
 |---|---|
-| `GET /api/state` | full snapshot `{practices, students, deliveries}` — the page renders everything from this |
+| `GET /api/data` | full snapshot `{practices, students, deliveries}` — the page fetches everything from this, with `cache: "no-store"` |
 | `POST /api/students` `{name, group}` | add student |
 | `PUT /api/students/:id` `{name, group}` | edit student |
 | `DELETE /api/students/:id` | delete student + cascade its deliveries |
@@ -54,13 +54,13 @@ Key separation: `core.js` holds all domain logic as pure functions (status deriv
 | `POST /api/deliveries` `{studentId, practiceId, date}` | mark (or re-mark before lock is irrelevant — see F4) a delivery |
 | `DELETE /api/deliveries/:studentId/:practiceId` | unmark (unlock) a delivery |
 
-Unknown ids → 404; malformed body/date → 400. Writes are read-modify-write on the JSON file (single user, no concurrency needed).
+Unknown ids → 404; malformed body or date → 400, always with body `{ "error": "…" }` and no change to the data. Every successful write answers 200 with the full updated data. The server reads `data/lliuraments.json` on every request and writes it back on every change — first to a temp file, then renamed — keeping no copy in memory. Request bodies over 100 kB are rejected, and no file outside `webs/` is ever served.
 
 ## Testing strategy
 
 **Automated (`node --test`, nothing installed):**
 - *core.js units*: status derivation (pending/done/late boundary cases, e.g. `date === dueDate` → done), per-student done/late/pending counters, per-practice delivery % and days-remaining math, integer id allocation, cascade delete, lock-state logic.
-- *server tests*: boot the server on an ephemeral port with a temp `data/` file and hit the API with `fetch` — round-trip persistence (mutate, restart-read, verify file on disk), 404/400 paths, cascade deletes, lock semantics if enforced server-side.
+- *API tests (`tests/api.test.mjs`)*: boot `createServer` on port 0 with a temp copy of the data file and hit the API with `fetch` — round-trip persistence (mutate, restart-read, verify the file on disk), 404/400 paths, cascade deletes, lock semantics if enforced server-side. No test may modify `data/lliuraments.json`.
 
 **Checked by hand:**
 - Visual design and mobile layout (phone widths, table scroll/overflow).
@@ -76,6 +76,12 @@ Unknown ids → 404; malformed body/date → 400. Writes are read-modify-write o
 4. **Marking**: The teacher can click any cell to mark it done or late by picking the submission date (or clear it back to pending), and once marked a cell is locked against casual edits.
 5. **Undo**: The teacher can undo a marked delivery with a per-cell button that asks for confirmation before unlocking the cell, after which the date can be changed or cleared.
 6. **Summaries & polish**: The teacher sees, per student, counts of done/late/pending, and per practice, the delivery percentage and days left until the deadline, all in a clean, mobile-friendly, accessible layout.
+
+## Tasks
+
+1. T01 [in progress] · Read-only matrix — `tasks/T01-read-only-matrix.md`
+2. T02 [backlog] · Students — `tasks/T02-students.md` (Depends on: T01)
+3. T03 [backlog] · Practices — `tasks/T03-practices.md` (Depends on: T01)
 
 ## Design decisions to confirm
 

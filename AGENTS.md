@@ -1,0 +1,44 @@
+# AGENTS.md — OpenCode harness for Lliuraments
+
+This repository is driven by Spec Driven Development: an orchestrator agent, a programmer subagent and a reviewer subagent (defined in `.agents/agents/`), one command (`/next-task`, defined in `.agents/commands/next-task.md`) and two skills (`project-design` and `code-review`, defined in `.agents/skills/`). `.opencode/` is a symlink to `.agents/`; always write to `.agents/`, never through `.opencode/`.
+
+## When the task flow runs
+
+- The task workflow runs **only** when the user invokes `/next-task` or explicitly asks to continue task-driven development.
+- For normal prompts — greetings, questions, debugging, one-off fixes — answer normally and do **not** start the task workflow and do **not** touch the "## Tasks" section of PLAN.md.
+
+## Tasks and statuses
+
+- Each task is one Markdown file in `tasks/`, with its acceptance criteria. Task files are written in English.
+- The "## Tasks" section of PLAN.md is the single source of truth for task order and task status. Statuses: `N:[backlog]`, `N:[ready]`, `N:[in progress]`, `N:[in review]`, `N:[done]`.
+
+## /next-task
+
+- Picks the `[ready]` task with the lowest number (the highest priority), implements that one task only, validates its acceptance criteria, marks it `[done]` only when every criterion passes, and commits it (`TXX: <title>`). On validation failure the task goes back to `[ready]` with the reason written under it, uncommitted.
+- Roles: the **orchestrator** coordinates (it never writes code; it edits only the "## Tasks" section of PLAN.md and makes the commit itself), the **programmer** implements, the **reviewer** verifies (never edits files).
+
+## Skills
+
+- `project-design`: visual and interaction design rules for the pages (structure, styles, tables, states, density, controls, accessibility, mobile layout). The programmer loads it whenever a task touches HTML or CSS.
+- `code-review`: the ordered validation checklist the reviewer follows for every task (acceptance criteria, no regressions, data only through the API, server hardening, `textContent` only, design rules, simplicity).
+
+## Project structure
+
+- `server.js` (repository root): Node server using Node built-ins only (`node:http`, `node:fs`, `node:path`…). It exports `createServer(dataFile)`; it listens only when run directly.
+- `webs/`: the whole web app — `index.html`, `styles.css`, `main.js` (DOM glue) and `lliuraments.js` (pure domain logic, ES module shared by browser and tests). No web files live at the repository root.
+- `data/lliuraments.json`: the whole database, read per request and rewritten atomically on every change.
+- `tests/`: unit tests (`lliuraments.test.mjs`) and API tests (`api.test.mjs`).
+- The app runs with `npm start` and opens at `http://localhost:3000`.
+
+## Validation
+
+- Run `npm test` (plain `node --test`, nothing installed) to validate; it discovers the `*.test.mjs` files under `tests/`.
+- API tests boot `createServer` on port 0 with a temporary copy of the data file and talk to it with `fetch`; they close the server when done. No test may modify `data/lliuraments.json`.
+- A task is `[done]` only when `npm test` passes in full, not only the new tests. The reviewer runs `npm test` and includes its output in the report.
+- Nobody runs `npm start` as validation: the server never exits on its own.
+
+## Language
+
+- Always write in English — even when the user writes in Catalan: the whole harness (agent, command and skill files, and this AGENTS.md), code, comments, file and function and variable names, JSON keys, PLAN.md, task files and commit messages.
+- Catalan is used only for the text the user sees in the web UI and in README.md.
+- Answer the user in the user's own language.

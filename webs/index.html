@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="ca">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Lliuraments — Matriu de lliuraments</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header class="app-header">
+      <h1>Lliuraments</h1>
+      <p class="subtitle">Matriu d'alumnes i pràctiques</p>
+    </header>
+
+    <main>
+      <section class="card" aria-labelledby="matrix-title">
+        <h2 id="matrix-title">Lliuraments per alumne i pràctica</h2>
+        <div id="status" class="status" role="status" aria-live="polite">Carregant…</div>
+        <div class="table-scroll">
+          <table id="matrix" class="matrix" hidden>
+            <caption class="visually-hidden">
+              Estat de lliurament de cada alumne per a cada pràctica.
+            </caption>
+            <thead>
+              <tr id="matrix-head"></tr>
+            </thead>
+            <tbody id="matrix-body"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+
+    <footer class="app-footer">
+      <p>Lliuraments · eina de seguiment per al professorat</p>
+    </footer>
+
+    <script type="module" src="main.js"></script>
+  </body>
+</html>

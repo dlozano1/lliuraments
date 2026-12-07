@@ -1,0 +1,138 @@
+// API tests: boot createServer on port 0 with a temporary copy of the data
+// file, talk to it with fetch and close the server when done. No test touches
+// the real data/lliuraments.json.
+
+import { test } from "node:test";
+import assert from "node:assert";
+import { copyFile, mkdtemp, readFile, rm } from "node:fs/promises";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { tmpdir } from "node:os";
+
+import { createServer } from "../server.js";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const realDataFile = join(here, "..", "data", "lliuraments.json");
+
+// Boot a server on an ephemeral port against a temporary copy of the data file.
+async function withServer(dataFile, run) {
+  const server = createServer(dataFile);
+  await new Promise((resolve) => server.listen(0, resolve));
+  const { port } = server.address();
+  try {
+    await run(`http://127.0.0.1:${port}`);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+}
+
+// Make a request that carries a body (used to probe the size limit).
+async function send(method, url, body) {
+  const response = await fetch(url, { method, body });
+  return response;
+}
+
+test("GET /api/data returns the full snapshot of the temp file", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "lliuraments-"));
+  const dataFile = join(dir, "lliuraments.json");
+  await copyFile(join(here, "..", "data", "lliuraments.json"), dataFile);
+
+  try {
+    await withServer(dataFile, async (base) => {
+      const response = await fetch(`${base}/api/data`, { cache: "no-store" });
+      assert.equal(response.status, 200);
+      assert.match(response.headers.get("content-type"), /application\/json/);
+
+      const snapshot = await response.json();
+      const onDisk = JSON.parse(await readFile(dataFile, "utf8"));
+      assert.deepEqual(snapshot, onDisk);
+      assert.equal(snapshot.practices.length, 3);
+      assert.equal(snapshot.students.length, 5);
+      assert.equal(snapshot.deliveries.length, 12);
+    });
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("an unknown /api route answers 404 with an { error } body", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "lliuraments-"));
+  const dataFile = join(dir, "lliuraments.json");
+  await copyFile(join(here, "..", "data", "lliuraments.json"), dataFile);
+
+  try {
+    await withServer(dataFile, async (base) => {
+      const response = await fetch(`${base}/api/unknown`);
+      assert.equal(response.status, 404);
+      const body = await response.json();
+      assert.equal(typeof body.error, "string");
+    });
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("a request body over 100 kB is rejected with 400 and no data change", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "lliuraments-"));
+  const dataFile = join(dir, "lliuraments.json");
+  await copyFile(join(here, "..", "data", "lliuraments.json"), dataFile);
+  const before = await readFile(dataFile, "utf8");
+
+  try {
+    await withServer(dataFile, async (base) => {
+      const big = "x".repeat(101 * 1024);
+      const response = await send("POST", `${base}/api/data`, big);
+      assert.equal(response.status, 400);
+
+      const after = await readFile(dataFile, "utf8");
+      assert.equal(after, before, "the data file must not change");
+    });
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("a path with .. cannot escape webs/ (data file is never served)", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "lliuraments-"));
+  const dataFile = join(dir, "lliuraments.json");
+  await copyFile(join(here, "..", "data", "lliuraments.json"), dataFile);
+
+  try {
+    await withServer(dataFile, async (base) => {
+      // Normalised by the client to /data/... (outside webs/): must be 404.
+      const normalised = await fetch(`${base}/../data/lliuraments.json`);
+      assert.equal(normalised.status, 404);
+
+      // A literal ".." kept percent-encoded so it survives to the server.
+      // Decoded it becomes "../data/lliuraments.json", which resolves outside
+      // webs/ and must be refused rather than served.
+      const encoded = await fetch(`${base}/%2e%2e%2fdata%2flliuraments.json`);
+      assert.equal(encoded.status, 404);
+      const body = await encoded.text();
+      assert.ok(!body.includes("Aitana Ruiz"), "the data file must never be served");
+    });
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("no request modifies the real data/lliuraments.json", async () => {
+  const before = await readFile(realDataFile, "utf8");
+
+  const dir = await mkdtemp(join(tmpdir(), "lliuraments-"));
+  const dataFile = join(dir, "lliuraments.json");
+  await copyFile(realDataFile, dataFile);
+
+  try {
+    await withServer(dataFile, async (base) => {
+      await fetch(`${base}/api/data`, { cache: "no-store" });
+      await fetch(`${base}/api/unknown`);
+      await send("POST", `${base}/api/data`, "{}");
+    });
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+
+  const after = await readFile(realDataFile, "utf8");
+  assert.equal(after, before, "data/lliuraments.json must be untouched");
+});
