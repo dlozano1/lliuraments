@@ -32,6 +32,15 @@ async function send(method, url, body) {
   return response;
 }
 
+// Make a JSON request (used by the student write endpoints).
+async function sendJsonBody(method, url, payload) {
+  return fetch(url, {
+    method,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
 test("GET /api/data returns the full snapshot of the temp file", async () => {
   const dir = await mkdtemp(join(tmpdir(), "lliuraments-"));
   const dataFile = join(dir, "lliuraments.json");
@@ -142,6 +151,149 @@ test("a malformed percent-encoded path answers 400 and the server stays up", asy
   }
 });
 
+test("POST /api/students adds a student and persists it to the temp file", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "lliuraments-"));
+  const dataFile = join(dir, "lliuraments.json");
+  await copyFile(join(here, "..", "data", "lliuraments.json"), dataFile);
+  const before = JSON.parse(await readFile(dataFile, "utf8"));
+  const expectedId = Math.max(...before.students.map((student) => student.id)) + 1;
+
+  try {
+    await withServer(dataFile, async (base) => {
+      const response = await sendJsonBody("POST", `${base}/api/students`, {
+        name: "Nova Alumna",
+        group: "DAM3",
+      });
+      assert.equal(response.status, 200);
+      assert.match(response.headers.get("content-type"), /application\/json/);
+
+      const snapshot = await response.json();
+      assert.equal(snapshot.students.length, before.students.length + 1);
+      const added = snapshot.students.find((student) => student.id === expectedId);
+      assert.deepEqual(added, { id: expectedId, name: "Nova Alumna", group: "DAM3" });
+
+      // The same snapshot is on disk, not only in the response.
+      const onDisk = JSON.parse(await readFile(dataFile, "utf8"));
+      assert.deepEqual(onDisk, snapshot);
+    });
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("PUT /api/students/:id renames a student and persists it to the temp file", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "lliuraments-"));
+  const dataFile = join(dir, "lliuraments.json");
+  await copyFile(join(here, "..", "data", "lliuraments.json"), dataFile);
+
+  try {
+    await withServer(dataFile, async (base) => {
+      const response = await sendJsonBody("PUT", `${base}/api/students/2`, {
+        name: "Marc Renom",
+        group: "DAM9",
+      });
+      assert.equal(response.status, 200);
+
+      const snapshot = await response.json();
+      const renamed = snapshot.students.find((student) => student.id === 2);
+      assert.deepEqual(renamed, { id: 2, name: "Marc Renom", group: "DAM9" });
+      assert.equal(snapshot.students.length, 5);
+
+      const onDisk = JSON.parse(await readFile(dataFile, "utf8"));
+      assert.deepEqual(onDisk, snapshot);
+    });
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("DELETE /api/students/:id deletes the student and cascades its deliveries", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "lliuraments-"));
+  const dataFile = join(dir, "lliuraments.json");
+  await copyFile(join(here, "..", "data", "lliuraments.json"), dataFile);
+  const before = JSON.parse(await readFile(dataFile, "utf8"));
+  const expectedDeliveries =
+    before.deliveries.length - before.deliveries.filter((row) => row.studentId === 1).length;
+
+  try {
+    await withServer(dataFile, async (base) => {
+      const response = await fetch(`${base}/api/students/1`, { method: "DELETE" });
+      assert.equal(response.status, 200);
+
+      const snapshot = await response.json();
+      assert.equal(snapshot.students.length, before.students.length - 1);
+      assert.ok(snapshot.students.every((student) => student.id !== 1));
+      assert.ok(snapshot.deliveries.every((delivery) => delivery.studentId !== 1));
+      assert.equal(snapshot.deliveries.length, expectedDeliveries);
+
+      const onDisk = JSON.parse(await readFile(dataFile, "utf8"));
+      assert.deepEqual(onDisk, snapshot);
+      assert.ok(onDisk.deliveries.every((delivery) => delivery.studentId !== 1));
+    });
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("a body with an empty name answers 400 and changes nothing", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "lliuraments-"));
+  const dataFile = join(dir, "lliuraments.json");
+  await copyFile(join(here, "..", "data", "lliuraments.json"), dataFile);
+  const before = await readFile(dataFile, "utf8");
+
+  try {
+    await withServer(dataFile, async (base) => {
+      const response = await sendJsonBody("POST", `${base}/api/students`, {
+        name: "",
+        group: "DAM1",
+      });
+      assert.equal(response.status, 400);
+      const body = await response.json();
+      assert.equal(typeof body.error, "string");
+
+      // A malformed JSON body is also a 400.
+      const malformed = await fetch(`${base}/api/students`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: "{not json",
+      });
+      assert.equal(malformed.status, 400);
+
+      const after = await readFile(dataFile, "utf8");
+      assert.equal(after, before, "the data file must not change");
+    });
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("an unknown student id answers 404 and changes nothing", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "lliuraments-"));
+  const dataFile = join(dir, "lliuraments.json");
+  await copyFile(join(here, "..", "data", "lliuraments.json"), dataFile);
+  const before = await readFile(dataFile, "utf8");
+
+  try {
+    await withServer(dataFile, async (base) => {
+      const put = await sendJsonBody("PUT", `${base}/api/students/999`, {
+        name: "Fantasma",
+        group: "DAM0",
+      });
+      assert.equal(put.status, 404);
+      assert.equal(typeof (await put.json()).error, "string");
+
+      const del = await fetch(`${base}/api/students/999`, { method: "DELETE" });
+      assert.equal(del.status, 404);
+      assert.equal(typeof (await del.json()).error, "string");
+
+      const after = await readFile(dataFile, "utf8");
+      assert.equal(after, before, "the data file must not change");
+    });
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
 test("no request modifies the real data/lliuraments.json", async () => {
   const before = await readFile(realDataFile, "utf8");
 
@@ -154,6 +306,9 @@ test("no request modifies the real data/lliuraments.json", async () => {
       await fetch(`${base}/api/data`, { cache: "no-store" });
       await fetch(`${base}/api/unknown`);
       await send("POST", `${base}/api/data`, "{}");
+      await sendJsonBody("POST", `${base}/api/students`, { name: "Temp", group: "TMP" });
+      await sendJsonBody("PUT", `${base}/api/students/1`, { name: "Temp", group: "TMP" });
+      await fetch(`${base}/api/students/1`, { method: "DELETE" });
     });
   } finally {
     await rm(dir, { recursive: true, force: true });

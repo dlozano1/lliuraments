@@ -28,6 +28,22 @@
           </table>
         </div>
       </section>
+
+      <section class="card" aria-labelledby="students-title">
+        <h2 id="students-title">Alumnes</h2>
+        <div id="students-status" class="status" role="status" aria-live="polite"></div>
+        <form id="student-form" class="form">
+          <div class="field">
+            <label for="student-name">Nom</label>
+            <input id="student-name" name="name" type="text" required />
+          </div>
+          <div class="field">
+            <label for="student-group">Grup</label>
+            <input id="student-group" name="group" type="text" required />
+          </div>
+          <button type="submit" class="button">Afegeix alumne</button>
+        </form>
+      </section>
     </main>
 
     <footer class="app-footer">

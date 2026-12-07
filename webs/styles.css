@@ -15,6 +15,14 @@
   --pending-bg: #eceff1;
   --pending-fg: #4b5563;
 
+  --link: #1d4ed8;
+  --link-hover: #1740b6;
+  --primary: #1d4ed8;
+  --primary-fg: #ffffff;
+  --danger: #b3261e;
+  --danger-hover: #7f1a15;
+  --focus: #1d4ed8;
+
   --radius: 12px;
   --radius-sm: 6px;
   --space-1: 0.25rem;
@@ -85,6 +93,11 @@ footer {
   border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: var(--space-4);
+}
+
+/* Stacked cards get a gap between them. */
+.card + .card {
+  margin-top: var(--space-4);
 }
 
 .card h2 {
@@ -198,6 +211,124 @@ footer {
   color: var(--pending-fg);
 }
 
+/* --- Student name cell and its actions ---------------------------------- */
+
+.student-cell {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.student-name {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
+.row-actions {
+  display: flex;
+  flex-shrink: 0;
+  gap: var(--space-2);
+  font-size: 0.875rem;
+  font-weight: 400;
+}
+
+/* Row actions are text-only buttons with no background and no border. */
+.link-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--link);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.link-button:hover {
+  color: var(--link-hover);
+}
+
+/* Delete buttons are visually distinct from the other actions. */
+.link-button--danger {
+  color: var(--danger);
+}
+
+.link-button--danger:hover {
+  color: var(--danger-hover);
+}
+
+/* --- Forms and buttons -------------------------------------------------- */
+
+.form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.field label {
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.field input {
+  min-width: 12rem;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--card-bg);
+  color: var(--text);
+  font: inherit;
+}
+
+.form-actions {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.button {
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--primary);
+  border-radius: var(--radius-sm);
+  background: var(--primary);
+  color: var(--primary-fg);
+  font: inherit;
+  font-weight: 600;
+}
+
+.button:hover {
+  background: var(--link-hover);
+  border-color: var(--link-hover);
+}
+
+.button--secondary {
+  background: var(--card-bg);
+  border-color: var(--border);
+  color: var(--text);
+}
+
+.button--secondary:hover {
+  background: #f4f6f8;
+}
+
+.edit-cell {
+  background: #f8fafc;
+}
+
+/* Visible focus for keyboard users. */
+button:focus-visible,
+input:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
 /* --- Mobile (below 700px): the table becomes one card per student ------- */
 
 @media (max-width: 699px) {
@@ -270,5 +401,21 @@ footer {
   .cell {
     justify-content: flex-end;
     flex: 1 1 auto;
+  }
+
+  /* The name and its actions may wrap so the full name stays readable. */
+  .student-cell {
+    flex-wrap: wrap;
+  }
+
+  /* The edit form stacks into a single column inside its card. */
+  .edit-cell .form {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .edit-cell .field input {
+    min-width: 0;
+    width: 100%;
   }
 }

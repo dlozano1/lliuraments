@@ -1,5 +1,6 @@
-// Page glue: fetch the snapshot and render the matrix. All domain logic lives
-// in lliuraments.js; this file only touches the DOM.
+// Page glue: fetch the snapshot, render the matrix and handle the student
+// forms. All domain logic lives in lliuraments.js; this file only touches the
+// DOM and the API.
 
 import { cellState, formatDate, STATES } from "./lliuraments.js";
 
@@ -7,6 +8,18 @@ const statusEl = document.getElementById("status");
 const tableEl = document.getElementById("matrix");
 const headRowEl = document.getElementById("matrix-head");
 const bodyEl = document.getElementById("matrix-body");
+
+const studentsStatusEl = document.getElementById("students-status");
+const studentForm = document.getElementById("student-form");
+const studentNameInput = document.getElementById("student-name");
+const studentGroupInput = document.getElementById("student-group");
+
+const SAVE_ERROR = "S'ha produït un error. Torna-ho a provar.";
+
+// The last snapshot received from the server, and the student currently being
+// edited (null when no row is in edit mode).
+let currentData = null;
+let editingId = null;
 
 // Replace the whole table content with a plain message (no table shown).
 function showMessage(message) {
@@ -65,12 +78,45 @@ function buildCell(state, delivery) {
   return td;
 }
 
+function buildActions(student) {
+  const actions = document.createElement("span");
+  actions.className = "row-actions";
+
+  const edit = document.createElement("button");
+  edit.type = "button";
+  edit.className = "link-button";
+  edit.textContent = "Edita";
+  edit.addEventListener("click", () => {
+    editingId = student.id;
+    studentsStatusEl.textContent = "";
+    render(currentData);
+  });
+
+  const remove = document.createElement("button");
+  remove.type = "button";
+  remove.className = "link-button link-button--danger";
+  remove.textContent = "Esborra";
+  remove.addEventListener("click", () => deleteStudent(student));
+
+  actions.append(edit, remove);
+  return actions;
+}
+
 function buildRow(student, practices, data) {
   const tr = document.createElement("tr");
 
   const name = document.createElement("th");
   name.scope = "row";
-  name.textContent = student.name;
+
+  const studentCell = document.createElement("span");
+  studentCell.className = "student-cell";
+
+  const studentName = document.createElement("span");
+  studentName.className = "student-name";
+  studentName.textContent = student.name;
+
+  studentCell.append(studentName, buildActions(student));
+  name.appendChild(studentCell);
   tr.appendChild(name);
 
   for (const practice of practices) {
@@ -88,7 +134,69 @@ function buildRow(student, practices, data) {
   return tr;
 }
 
+function buildField(labelText, value, inputId) {
+  const wrapper = document.createElement("div");
+  wrapper.className = "field";
+
+  const label = document.createElement("label");
+  label.htmlFor = inputId;
+  label.textContent = labelText;
+
+  const input = document.createElement("input");
+  input.id = inputId;
+  input.name = inputId;
+  input.type = "text";
+  input.value = value;
+  input.required = true;
+
+  wrapper.append(label, input);
+  return { wrapper, input };
+}
+
+function buildEditRow(student, columnCount) {
+  const tr = document.createElement("tr");
+  const td = document.createElement("td");
+  td.colSpan = columnCount;
+  td.className = "edit-cell";
+
+  const form = document.createElement("form");
+  form.className = "form";
+
+  const nameField = buildField("Nom", student.name, `edit-name-${student.id}`);
+  const groupField = buildField("Grup", student.group ?? "", `edit-group-${student.id}`);
+
+  const actions = document.createElement("div");
+  actions.className = "form-actions";
+
+  const save = document.createElement("button");
+  save.type = "submit";
+  save.className = "button";
+  save.textContent = "Desa";
+
+  const cancel = document.createElement("button");
+  cancel.type = "button";
+  cancel.className = "button button--secondary";
+  cancel.textContent = "Cancel·la";
+  cancel.addEventListener("click", () => {
+    editingId = null;
+    render(currentData);
+  });
+
+  actions.append(save, cancel);
+  form.append(nameField.wrapper, groupField.wrapper, actions);
+
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    saveStudent(student.id, nameField.input.value, groupField.input.value);
+  });
+
+  td.appendChild(form);
+  tr.appendChild(td);
+  return tr;
+}
+
 function render(data) {
+  currentData = data;
   const practices = data.practices ?? [];
   const students = data.students ?? [];
 
@@ -101,12 +209,85 @@ function render(data) {
 
   bodyEl.replaceChildren();
   for (const student of students) {
-    bodyEl.appendChild(buildRow(student, practices, data));
+    if (student.id === editingId) {
+      bodyEl.appendChild(buildEditRow(student, practices.length + 1));
+    } else {
+      bodyEl.appendChild(buildRow(student, practices, data));
+    }
   }
 
   tableEl.hidden = false;
   statusEl.textContent = "";
+
+  // Move focus into the edit form when a row enters edit mode.
+  if (editingId !== null) {
+    document.getElementById(`edit-name-${editingId}`)?.focus();
+  }
 }
+
+// Send a write request and re-render from the returned snapshot. On any
+// failure the previous table is kept and a visible error is shown.
+async function sendStudentRequest(method, url, body) {
+  studentsStatusEl.textContent = "";
+
+  try {
+    const response = await fetch(url, {
+      method,
+      headers: body ? { "Content-Type": "application/json" } : undefined,
+      body: body ? JSON.stringify(body) : undefined,
+      cache: "no-store",
+    });
+
+    if (!response.ok) {
+      studentsStatusEl.textContent = SAVE_ERROR;
+      return false;
+    }
+
+    const data = await response.json();
+    editingId = null;
+    render(data);
+    return true;
+  } catch {
+    studentsStatusEl.textContent = SAVE_ERROR;
+    return false;
+  }
+}
+
+async function deleteStudent(student) {
+  const confirmed = window.confirm(`Segur que vols esborra l'alumne ${student.name}?`);
+  if (!confirmed) return;
+  await sendStudentRequest("DELETE", `/api/students/${student.id}`);
+}
+
+async function saveStudent(id, name, group) {
+  const trimmedName = name.trim();
+  const trimmedGroup = group.trim();
+  if (!trimmedName || !trimmedGroup) {
+    studentsStatusEl.textContent = SAVE_ERROR;
+    return;
+  }
+  await sendStudentRequest("PUT", `/api/students/${id}`, {
+    name: trimmedName,
+    group: trimmedGroup,
+  });
+}
+
+studentForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+
+  const name = studentNameInput.value.trim();
+  const group = studentGroupInput.value.trim();
+  if (!name || !group) {
+    studentsStatusEl.textContent = SAVE_ERROR;
+    return;
+  }
+
+  const saved = await sendStudentRequest("POST", "/api/students", { name, group });
+  if (saved) {
+    studentForm.reset();
+    studentNameInput.focus();
+  }
+});
 
 async function load() {
   statusEl.textContent = "Carregant…";

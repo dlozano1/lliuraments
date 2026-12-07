@@ -3,7 +3,14 @@
 import { test } from "node:test";
 import assert from "node:assert";
 
-import { cellState, formatDate } from "../webs/lliuraments.js";
+import {
+  addStudent,
+  cellState,
+  formatDate,
+  nextStudentId,
+  removeStudent,
+  updateStudent,
+} from "../webs/lliuraments.js";
 
 const practices = [
   { id: 1, title: "Arrays and strings", dueDate: "2026-10-15" },
@@ -41,4 +48,91 @@ test("formatDate turns YYYY-MM-DD into DD/MM/YYYY", () => {
 
 test("formatDate keeps a non-date value unchanged", () => {
   assert.equal(formatDate(""), "");
+});
+
+// --- Student mutation helpers ---------------------------------------------
+
+function studentData() {
+  return {
+    practices: [{ id: 1, title: "Arrays", dueDate: "2026-10-15" }],
+    students: [
+      { id: 1, name: "Aitana Ruiz", group: "DAM1" },
+      { id: 2, name: "Marc Soler", group: "DAM1" },
+      { id: 3, name: "Laia Ferrer", group: "DAM1" },
+    ],
+    deliveries: [
+      { studentId: 1, practiceId: 1, date: "2026-10-12" },
+      { studentId: 2, practiceId: 1, date: "2026-10-20" },
+      { studentId: 3, practiceId: 1, date: "2026-10-14" },
+    ],
+  };
+}
+
+test("nextStudentId returns 1 for an empty list", () => {
+  assert.equal(nextStudentId([]), 1);
+});
+
+test("nextStudentId returns max(id) + 1 and tolerates gaps", () => {
+  assert.equal(nextStudentId([{ id: 1 }, { id: 3 }, { id: 7 }]), 8);
+});
+
+test("addStudent appends a student with a fresh id and does not mutate the input", () => {
+  const data = studentData();
+  const original = structuredClone(data);
+
+  const next = addStudent(data, { name: "Nova Alumna", group: "DAM2" });
+
+  assert.notStrictEqual(next, data);
+  assert.deepEqual(data, original, "the input data must not be mutated");
+  assert.equal(next.students.length, 4);
+  assert.deepEqual(next.students[3], { id: 4, name: "Nova Alumna", group: "DAM2" });
+  assert.equal(next.deliveries.length, 3);
+});
+
+test("addStudent allocates id 1 for a data object with no students", () => {
+  const data = { practices: [], students: [], deliveries: [] };
+  const next = addStudent(data, { name: "Primera", group: "DAM1" });
+  assert.deepEqual(next.students, [{ id: 1, name: "Primera", group: "DAM1" }]);
+});
+
+test("updateStudent replaces name and group without mutating the input", () => {
+  const data = studentData();
+  const original = structuredClone(data);
+
+  const next = updateStudent(data, 2, { name: "Marc Renom", group: "DAM9" });
+
+  assert.notStrictEqual(next, data);
+  assert.deepEqual(data, original, "the input data must not be mutated");
+  assert.deepEqual(next.students[1], { id: 2, name: "Marc Renom", group: "DAM9" });
+  assert.deepEqual(next.students[0], { id: 1, name: "Aitana Ruiz", group: "DAM1" });
+});
+
+test("updateStudent returns the input unchanged for an unknown id", () => {
+  const data = studentData();
+  const next = updateStudent(data, 999, { name: "Fantasma", group: "DAM0" });
+  assert.strictEqual(next, data);
+});
+
+test("removeStudent removes the student and cascades its deliveries", () => {
+  const data = studentData();
+  const original = structuredClone(data);
+
+  const next = removeStudent(data, 2);
+
+  assert.notStrictEqual(next, data);
+  assert.deepEqual(data, original, "the input data must not be mutated");
+  assert.deepEqual(
+    next.students.map((student) => student.id),
+    [1, 3],
+  );
+  assert.deepEqual(
+    next.deliveries.map((delivery) => delivery.studentId),
+    [1, 3],
+  );
+});
+
+test("removeStudent returns the input unchanged for an unknown id", () => {
+  const data = studentData();
+  const next = removeStudent(data, 999);
+  assert.strictEqual(next, data);
 });

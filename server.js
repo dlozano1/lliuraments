@@ -6,9 +6,11 @@
 // It only starts listening when this file is run directly (`node server.js`).
 
 import { createServer as createHttpServer } from "node:http";
-import { readFile } from "node:fs";
+import { readFile, rename, writeFile } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join, resolve, sep } from "node:path";
+
+import { addStudent, removeStudent, updateStudent } from "./webs/lliuraments.js";
 
 const MAX_BODY_BYTES = 100 * 1024; // 100 kB request-body limit.
 
@@ -34,6 +36,114 @@ function sendJson(response, status, payload) {
     "Content-Length": Buffer.byteLength(body),
   });
   response.end(body);
+}
+
+// Read the whole request body while enforcing the size cap. `callback` gets
+// `(error, body)`, where `error` is null, "tooLarge" or "error".
+function readRequestBody(request, callback) {
+  const chunks = [];
+  let size = 0;
+  let finished = false;
+
+  const finish = (error, body) => {
+    if (finished) return;
+    finished = true;
+    callback(error, body);
+  };
+
+  request.on("data", (chunk) => {
+    if (finished) return;
+    size += chunk.length;
+    if (size > MAX_BODY_BYTES) {
+      finish("tooLarge");
+      request.resume(); // Drain the rest so the connection can close cleanly.
+      return;
+    }
+    chunks.push(chunk);
+  });
+
+  request.on("end", () => finish(null, Buffer.concat(chunks).toString("utf8")));
+  request.on("error", () => finish("error"));
+}
+
+let tempFileCounter = 0;
+
+// Persist a snapshot atomically: write a temp file in the same directory, then
+// rename it over the data file.
+function writeSnapshot(dataFile, snapshot, callback) {
+  const tempFile = `${dataFile}.${process.pid}.${++tempFileCounter}.tmp`;
+  const text = `${JSON.stringify(snapshot, null, 2)}\n`;
+  writeFile(tempFile, text, "utf8", (writeError) => {
+    if (writeError) {
+      callback(writeError);
+      return;
+    }
+    rename(tempFile, dataFile, callback);
+  });
+}
+
+// Shared handler for POST /api/students, PUT /api/students/:id and
+// DELETE /api/students/:id.
+function handleStudentWrite(request, response, dataFile, action, id) {
+  readRequestBody(request, (bodyError, body) => {
+    if (bodyError === "tooLarge") {
+      sendJson(response, 400, { error: "Payload too large" });
+      return;
+    }
+    if (bodyError) {
+      sendJson(response, 400, { error: "Bad request" });
+      return;
+    }
+
+    let fields = null;
+    if (action !== "remove") {
+      let payload;
+      try {
+        payload = JSON.parse(body);
+      } catch {
+        sendJson(response, 400, { error: "Invalid JSON body" });
+        return;
+      }
+      const isNonEmpty = (value) => typeof value === "string" && value.trim() !== "";
+      if (
+        !payload ||
+        typeof payload !== "object" ||
+        Array.isArray(payload) ||
+        !isNonEmpty(payload.name) ||
+        !isNonEmpty(payload.group)
+      ) {
+        sendJson(response, 400, { error: "Name and group are required" });
+        return;
+      }
+      fields = { name: payload.name.trim(), group: payload.group.trim() };
+    }
+
+    readSnapshot(dataFile, (readError, snapshot) => {
+      if (readError) {
+        sendJson(response, 500, { error: "No s'han pogut carregar les dades." });
+        return;
+      }
+
+      let updated;
+      if (action === "add") updated = addStudent(snapshot, fields);
+      else if (action === "update") updated = updateStudent(snapshot, id, fields);
+      else updated = removeStudent(snapshot, id);
+
+      // The mutators return their input unchanged when the id does not exist.
+      if (updated === snapshot) {
+        sendJson(response, 404, { error: "Student not found" });
+        return;
+      }
+
+      writeSnapshot(dataFile, updated, (writeError) => {
+        if (writeError) {
+          sendJson(response, 500, { error: "No s'han pogut desar les dades." });
+          return;
+        }
+        sendJson(response, 200, updated);
+      });
+    });
+  });
 }
 
 // Build the server. `dataFile` is the absolute path of the JSON database and
@@ -83,8 +193,38 @@ export function createServer(dataFile, websDir = fileURLToPath(new URL("./webs",
       return;
     }
 
+    if (pathname === "/api/students") {
+      if (request.method !== "POST") {
+        sendJson(response, 405, { error: "Method not allowed" });
+        return;
+      }
+      handleStudentWrite(request, response, dataFile, "add");
+      return;
+    }
+
+    const studentMatch = /^\/api\/students\/(\d+)$/.exec(pathname);
+    if (studentMatch) {
+      if (request.method !== "PUT" && request.method !== "DELETE") {
+        sendJson(response, 405, { error: "Method not allowed" });
+        return;
+      }
+      // A non-numeric id can never exist: answer 404, not 400.
+      const id = Number(studentMatch[1]);
+      if (!Number.isInteger(id)) {
+        sendJson(response, 404, { error: "Student not found" });
+        return;
+      }
+      handleStudentWrite(
+        request,
+        response,
+        dataFile,
+        request.method === "PUT" ? "update" : "remove",
+        id,
+      );
+      return;
+    }
+
     if (pathname.startsWith("/api/")) {
-      // No write endpoints exist yet (they belong to later tasks).
       sendJson(response, 404, { error: "Not found" });
       return;
     }

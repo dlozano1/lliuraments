@@ -48,3 +48,47 @@ export function formatDate(isoDate) {
   if (!year || !month || !day) return isoDate;
   return `${day}/${month}/${year}`;
 }
+
+// Allocate the next student id: max(id) + 1, or 1 for an empty list.
+export function nextStudentId(students) {
+  if (!Array.isArray(students) || students.length === 0) return 1;
+  let max = 0;
+  for (const student of students) {
+    if (Number.isInteger(student.id) && student.id > max) max = student.id;
+  }
+  return max + 1;
+}
+
+// Return a new data object with a student appended under a fresh id. The
+// argument is never mutated.
+export function addStudent(data, { name, group }) {
+  const students = Array.isArray(data.students) ? data.students : [];
+  const student = { id: nextStudentId(students), name, group };
+  return { ...data, students: [...students, student] };
+}
+
+// Return a new data object with the student's name and group replaced, or the
+// input unchanged when the id does not exist.
+export function updateStudent(data, id, { name, group }) {
+  const students = Array.isArray(data.students) ? data.students : [];
+  if (!students.some((student) => student.id === id)) return data;
+  return {
+    ...data,
+    students: students.map((student) =>
+      student.id === id ? { ...student, name, group } : student,
+    ),
+  };
+}
+
+// Return a new data object without the student and without its deliveries
+// rows (cascade), or the input unchanged when the id does not exist.
+export function removeStudent(data, id) {
+  const students = Array.isArray(data.students) ? data.students : [];
+  if (!students.some((student) => student.id === id)) return data;
+  const deliveries = Array.isArray(data.deliveries) ? data.deliveries : [];
+  return {
+    ...data,
+    students: students.filter((student) => student.id !== id),
+    deliveries: deliveries.filter((delivery) => delivery.studentId !== id),
+  };
+}
