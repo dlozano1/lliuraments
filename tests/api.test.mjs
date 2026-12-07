@@ -593,6 +593,93 @@ test("an unknown delivery id answers 404 and changes nothing", async () => {
   }
 });
 
+test("DELETE /api/deliveries/:studentId/:practiceId removes exactly that pair", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "lliuraments-"));
+  const dataFile = join(dir, "lliuraments.json");
+  await copyFile(join(here, "..", "data", "lliuraments.json"), dataFile);
+  const before = JSON.parse(await readFile(dataFile, "utf8"));
+  const remaining = before.deliveries.filter(
+    (delivery) => !(delivery.studentId === 1 && delivery.practiceId === 1),
+  );
+
+  try {
+    await withServer(dataFile, async (base) => {
+      // Student 1 / practice 1 is marked in the fixture data.
+      const response = await fetch(`${base}/api/deliveries/1/1`, { method: "DELETE" });
+      assert.equal(response.status, 200);
+      assert.match(response.headers.get("content-type"), /application\/json/);
+
+      const snapshot = await response.json();
+      assert.equal(snapshot.deliveries.length, before.deliveries.length - 1);
+      assert.deepEqual(snapshot.deliveries, remaining);
+      assert.deepEqual(snapshot.students, before.students);
+      assert.deepEqual(snapshot.practices, before.practices);
+
+      // The same snapshot is on disk, not only in the response.
+      const onDisk = JSON.parse(await readFile(dataFile, "utf8"));
+      assert.deepEqual(onDisk, snapshot);
+      assert.ok(
+        onDisk.deliveries.every(
+          (delivery) => !(delivery.studentId === 1 && delivery.practiceId === 1),
+        ),
+      );
+    });
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("DELETE /api/deliveries 404s for an unmarked pair and changes nothing", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "lliuraments-"));
+  const dataFile = join(dir, "lliuraments.json");
+  await copyFile(join(here, "..", "data", "lliuraments.json"), dataFile);
+  const before = await readFile(dataFile, "utf8");
+
+  try {
+    await withServer(dataFile, async (base) => {
+      // Student 5 has no delivery for practice 2 in the fixture data.
+      const response = await fetch(`${base}/api/deliveries/5/2`, { method: "DELETE" });
+      assert.equal(response.status, 404);
+      const body = await response.json();
+      assert.equal(typeof body.error, "string");
+
+      const after = await readFile(dataFile, "utf8");
+      assert.equal(after, before, "the data file must not change");
+    });
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("DELETE /api/deliveries 404s for an unknown id and changes nothing", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "lliuraments-"));
+  const dataFile = join(dir, "lliuraments.json");
+  await copyFile(join(here, "..", "data", "lliuraments.json"), dataFile);
+  const before = await readFile(dataFile, "utf8");
+
+  try {
+    await withServer(dataFile, async (base) => {
+      // Student 1 / practice 1 is marked, but student 999 does not exist.
+      const unknownStudent = await fetch(`${base}/api/deliveries/999/1`, {
+        method: "DELETE",
+      });
+      assert.equal(unknownStudent.status, 404);
+      assert.equal(typeof (await unknownStudent.json()).error, "string");
+
+      const unknownPractice = await fetch(`${base}/api/deliveries/1/999`, {
+        method: "DELETE",
+      });
+      assert.equal(unknownPractice.status, 404);
+      assert.equal(typeof (await unknownPractice.json()).error, "string");
+
+      const after = await readFile(dataFile, "utf8");
+      assert.equal(after, before, "the data file must not change");
+    });
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
 test("no request modifies the real data/lliuraments.json", async () => {
   const before = await readFile(realDataFile, "utf8");
 
@@ -607,6 +694,7 @@ test("no request modifies the real data/lliuraments.json", async () => {
       await send("POST", `${base}/api/data`, "{}");
       await sendJsonBody("POST", `${base}/api/students`, { name: "Temp", group: "TMP" });
       await sendJsonBody("PUT", `${base}/api/students/1`, { name: "Temp", group: "TMP" });
+      await fetch(`${base}/api/deliveries/1/1`, { method: "DELETE" });
       await fetch(`${base}/api/students/1`, { method: "DELETE" });
       await sendJsonBody("POST", `${base}/api/practices`, {
         title: "Temp",

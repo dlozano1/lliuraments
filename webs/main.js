@@ -2,7 +2,13 @@
 // practice forms. All domain logic lives in lliuraments.js; this file only
 // touches the DOM and the API.
 
-import { cellState, formatDate, STATES } from "./lliuraments.js";
+import {
+  cellState,
+  formatDate,
+  isLocked,
+  STATES,
+  unmarkDelivery,
+} from "./lliuraments.js";
 
 const statusEl = document.getElementById("status");
 const tableEl = document.getElementById("matrix");
@@ -20,6 +26,7 @@ const practiceTitleInput = document.getElementById("practice-title");
 const practiceDueDateInput = document.getElementById("practice-due-date");
 
 const SAVE_ERROR = "S'ha produït un error. Torna-ho a provar.";
+const UNDO_CONFIRM = "Segur que vols desmarcar el lliurament?";
 
 // The last snapshot received from the server, the row or column currently
 // being edited, the cell whose delivery editor is open, and the cell that
@@ -213,14 +220,14 @@ function buildCellEditor(studentId, practiceId) {
   return form;
 }
 
-function buildCell(state, delivery, studentId, practiceId) {
+function buildCell(state, delivery, locked, studentId, practiceId) {
   const td = document.createElement("td");
 
   const wrapper = document.createElement("span");
   wrapper.className = "cell";
 
-  // A pending cell holds either the inline editor or a "Marca" button.
-  if (!delivery) {
+  // An unlocked cell holds either the inline editor or a "Marca" button.
+  if (!locked) {
     const isEditing =
       editingCell &&
       editingCell.studentId === studentId &&
@@ -253,7 +260,8 @@ function buildCell(state, delivery, studentId, practiceId) {
     return td;
   }
 
-  // A marked cell is locked: it shows only its read-only badge and date.
+  // A marked cell is locked: it shows its read-only badge and date plus the
+  // "Desmarca" button that unlocks it after confirmation.
   const badge = document.createElement("span");
   badge.className = `badge badge--${state}`;
   badge.textContent = STATES[state];
@@ -263,6 +271,13 @@ function buildCell(state, delivery, studentId, practiceId) {
   date.className = "cell-date";
   date.textContent = formatDate(delivery.date);
   wrapper.appendChild(date);
+
+  const undo = document.createElement("button");
+  undo.type = "button";
+  undo.className = "link-button link-button--danger cell-undo";
+  undo.textContent = "Desmarca";
+  undo.addEventListener("click", () => undoDelivery(studentId, practiceId));
+  wrapper.appendChild(undo);
 
   td.appendChild(wrapper);
   return td;
@@ -314,8 +329,9 @@ function buildRow(student, practices, data) {
     const delivery = data.deliveries.find(
       (item) => item.studentId === student.id && item.practiceId === practice.id,
     );
+    const locked = isLocked(data.deliveries, student.id, practice.id);
 
-    const td = buildCell(state, delivery, student.id, practice.id);
+    const td = buildCell(state, delivery, locked, student.id, practice.id);
     td.dataset.label = practice.title;
     td.setAttribute("aria-label", `${practice.title}: ${STATES[state]}`);
     tr.appendChild(td);
@@ -456,6 +472,43 @@ async function saveDelivery(studentId, practiceId, date) {
     editingCell = null;
     render(data);
   } catch {
+    statusEl.textContent = SAVE_ERROR;
+  }
+}
+
+// Undo a marked delivery: confirm first, then send DELETE and re-render the
+// whole table from the 200 response. Cancelling sends nothing; on any failure
+// the previous table stays and a visible error is shown.
+async function undoDelivery(studentId, practiceId) {
+  if (!currentData) return;
+
+  // `unmarkDelivery` returns its input unchanged when the pair has no row, so
+  // it tells us whether there is really something to undo right now.
+  if (unmarkDelivery(currentData, { studentId, practiceId }) === currentData) return;
+
+  const confirmed = window.confirm(UNDO_CONFIRM);
+  if (!confirmed) return;
+
+  statusEl.textContent = "";
+  returnFocusCell = { studentId, practiceId };
+
+  try {
+    const response = await fetch(`/api/deliveries/${studentId}/${practiceId}`, {
+      method: "DELETE",
+      cache: "no-store",
+    });
+
+    if (!response.ok) {
+      returnFocusCell = null;
+      statusEl.textContent = SAVE_ERROR;
+      return;
+    }
+
+    const data = await response.json();
+    editingCell = null;
+    render(data);
+  } catch {
+    returnFocusCell = null;
     statusEl.textContent = SAVE_ERROR;
   }
 }

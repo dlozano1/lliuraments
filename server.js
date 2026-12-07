@@ -16,6 +16,7 @@ import {
   markDelivery,
   removePractice,
   removeStudent,
+  unmarkDelivery,
   updatePractice,
   updateStudent,
 } from "./webs/lliuraments.js";
@@ -292,6 +293,42 @@ function handleDeliveryWrite(request, response, dataFile) {
   });
 }
 
+// Handler for DELETE /api/deliveries/:studentId/:practiceId: removes the row
+// for that pair. Answers 404, with no data change, when the pair is not marked
+// or when either id does not exist.
+function handleDeliveryRemove(response, dataFile, studentId, practiceId) {
+  readSnapshot(dataFile, (readError, snapshot) => {
+    if (readError) {
+      sendJson(response, 500, { error: "No s'han pogut carregar les dades." });
+      return;
+    }
+
+    const students = Array.isArray(snapshot.students) ? snapshot.students : [];
+    const practices = Array.isArray(snapshot.practices) ? snapshot.practices : [];
+    const deliveries = Array.isArray(snapshot.deliveries) ? snapshot.deliveries : [];
+    const studentExists = students.some((student) => student.id === studentId);
+    const practiceExists = practices.some((practice) => practice.id === practiceId);
+    const marked = deliveries.some(
+      (delivery) => delivery.studentId === studentId && delivery.practiceId === practiceId,
+    );
+
+    if (!studentExists || !practiceExists || !marked) {
+      sendJson(response, 404, { error: "Delivery not found" });
+      return;
+    }
+
+    const updated = unmarkDelivery(snapshot, { studentId, practiceId });
+
+    writeSnapshot(dataFile, updated, (writeError) => {
+      if (writeError) {
+        sendJson(response, 500, { error: "No s'han pogut desar les dades." });
+        return;
+      }
+      sendJson(response, 200, updated);
+    });
+  });
+}
+
 // Build the server. `dataFile` is the absolute path of the JSON database and
 // `websDir` is the directory static files may be served from.
 export function createServer(dataFile, websDir = fileURLToPath(new URL("./webs", import.meta.url))) {
@@ -406,6 +443,21 @@ export function createServer(dataFile, websDir = fileURLToPath(new URL("./webs",
         return;
       }
       handleDeliveryWrite(request, response, dataFile);
+      return;
+    }
+
+    const deliveryMatch = /^\/api\/deliveries\/(\d+)\/(\d+)$/.exec(pathname);
+    if (deliveryMatch) {
+      if (request.method !== "DELETE") {
+        sendJson(response, 405, { error: "Method not allowed" });
+        return;
+      }
+      handleDeliveryRemove(
+        response,
+        dataFile,
+        Number(deliveryMatch[1]),
+        Number(deliveryMatch[2]),
+      );
       return;
     }
 

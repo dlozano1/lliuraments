@@ -17,6 +17,12 @@ export function findDelivery(deliveries, studentId, practiceId) {
   );
 }
 
+// A pair is locked while it has a delivery row: its date cannot be edited and
+// it must be undone first. An unmarked pair is unlocked.
+export function isLocked(deliveries, studentId, practiceId) {
+  return findDelivery(deliveries, studentId, practiceId) !== undefined;
+}
+
 // Derive the state of a single matrix cell.
 //
 // The state is derived, never stored:

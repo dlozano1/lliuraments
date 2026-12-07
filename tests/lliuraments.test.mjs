@@ -8,6 +8,7 @@ import {
   addStudent,
   cellState,
   formatDate,
+  isLocked,
   markDelivery,
   nextPracticeId,
   nextStudentId,
@@ -244,6 +245,24 @@ test("removePractice returns the input unchanged for an unknown id", () => {
 });
 
 // --- Delivery mutation helpers --------------------------------------------
+
+test("isLocked returns true when the pair has a delivery row", () => {
+  const deliveries = [{ studentId: 1, practiceId: 1, date: "2026-10-12" }];
+  assert.equal(isLocked(deliveries, 1, 1), true);
+});
+
+test("isLocked returns false for an unmarked pair", () => {
+  const deliveries = [
+    { studentId: 1, practiceId: 1, date: "2026-10-12" },
+    { studentId: 1, practiceId: 3, date: "2026-11-08" },
+  ];
+  assert.equal(isLocked(deliveries, 2, 1), false);
+  assert.equal(isLocked(deliveries, 1, 2), false);
+});
+
+test("isLocked returns false when there are no deliveries", () => {
+  assert.equal(isLocked([], 1, 1), false);
+});
 
 test("markDelivery appends a row for an unmarked pair without mutating the input", () => {
   const data = practiceData();
