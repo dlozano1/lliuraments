@@ -21,11 +21,14 @@ const practiceDueDateInput = document.getElementById("practice-due-date");
 
 const SAVE_ERROR = "S'ha produït un error. Torna-ho a provar.";
 
-// The last snapshot received from the server, and the row or column currently
-// being edited (null when nothing is in edit mode).
+// The last snapshot received from the server, the row or column currently
+// being edited, the cell whose delivery editor is open, and the cell that
+// should regain focus once its editor closes (null when nothing is pending).
 let currentData = null;
 let editingId = null;
 let editingPracticeId = null;
+let editingCell = null;
+let returnFocusCell = null;
 
 // Replace the whole table content with a plain message (no table shown).
 function showMessage(message) {
@@ -136,24 +139,130 @@ function buildPracticeHeader(practice) {
   return th;
 }
 
-function buildCell(state, delivery) {
+// Today as a local YYYY-MM-DD string, the format the date input and the API
+// use.
+function todayIso() {
+  const now = new Date();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `${now.getFullYear()}-${month}-${day}`;
+}
+
+function markButtonId(studentId, practiceId) {
+  return `mark-${studentId}-${practiceId}`;
+}
+
+function cellDateInputId(studentId, practiceId) {
+  return `cell-date-${studentId}-${practiceId}`;
+}
+
+// Close the inline delivery editor without saving and give focus back to the
+// cell's "Marca" button.
+function closeCellEditor() {
+  if (!editingCell) return;
+  returnFocusCell = { ...editingCell };
+  editingCell = null;
+  render(currentData);
+}
+
+// The inline editor shown inside a pending cell: a date field labelled "Data"
+// (defaulting to today) and the "Desa" / "Esborra" buttons.
+function buildCellEditor(studentId, practiceId) {
+  const form = document.createElement("form");
+  form.className = "cell-editor";
+
+  const inputId = cellDateInputId(studentId, practiceId);
+  const label = document.createElement("label");
+  label.htmlFor = inputId;
+  label.textContent = "Data";
+
+  const input = document.createElement("input");
+  input.id = inputId;
+  input.name = inputId;
+  input.type = "date";
+  input.value = todayIso();
+  input.required = true;
+
+  const save = document.createElement("button");
+  save.type = "submit";
+  save.className = "link-button";
+  save.textContent = "Desa";
+
+  const clear = document.createElement("button");
+  clear.type = "button";
+  clear.className = "link-button";
+  clear.textContent = "Esborra";
+  clear.addEventListener("click", closeCellEditor);
+
+  form.append(label, input, save, clear);
+
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    if (!input.value) return;
+    saveDelivery(studentId, practiceId, input.value);
+  });
+
+  // Escape closes the editor without saving.
+  form.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      closeCellEditor();
+    }
+  });
+
+  return form;
+}
+
+function buildCell(state, delivery, studentId, practiceId) {
   const td = document.createElement("td");
 
   const wrapper = document.createElement("span");
   wrapper.className = "cell";
 
+  // A pending cell holds either the inline editor or a "Marca" button.
+  if (!delivery) {
+    const isEditing =
+      editingCell &&
+      editingCell.studentId === studentId &&
+      editingCell.practiceId === practiceId;
+
+    if (isEditing) {
+      wrapper.appendChild(buildCellEditor(studentId, practiceId));
+      td.appendChild(wrapper);
+      return td;
+    }
+
+    const badge = document.createElement("span");
+    badge.className = "badge badge--pending";
+    badge.textContent = STATES.pending;
+    wrapper.appendChild(badge);
+
+    const mark = document.createElement("button");
+    mark.type = "button";
+    mark.id = markButtonId(studentId, practiceId);
+    mark.className = "link-button";
+    mark.textContent = "Marca";
+    mark.addEventListener("click", () => {
+      editingCell = { studentId, practiceId };
+      statusEl.textContent = "";
+      render(currentData);
+    });
+    wrapper.appendChild(mark);
+
+    td.appendChild(wrapper);
+    return td;
+  }
+
+  // A marked cell is locked: it shows only its read-only badge and date.
   const badge = document.createElement("span");
   badge.className = `badge badge--${state}`;
   badge.textContent = STATES[state];
   wrapper.appendChild(badge);
 
-  // Marked cells (done or late) show the submission date next to the state.
-  if (delivery) {
-    const date = document.createElement("span");
-    date.className = "cell-date";
-    date.textContent = formatDate(delivery.date);
-    wrapper.appendChild(date);
-  }
+  const date = document.createElement("span");
+  date.className = "cell-date";
+  date.textContent = formatDate(delivery.date);
+  wrapper.appendChild(date);
 
   td.appendChild(wrapper);
   return td;
@@ -206,7 +315,7 @@ function buildRow(student, practices, data) {
       (item) => item.studentId === student.id && item.practiceId === practice.id,
     );
 
-    const td = buildCell(state, delivery);
+    const td = buildCell(state, delivery, student.id, practice.id);
     td.dataset.label = practice.title;
     td.setAttribute("aria-label", `${practice.title}: ${STATES[state]}`);
     tr.appendChild(td);
@@ -308,6 +417,46 @@ function render(data) {
   // Move focus into the practice header when a column enters edit mode.
   if (editingPracticeId !== null) {
     document.getElementById(`edit-practice-title-${editingPracticeId}`)?.focus();
+  }
+
+  // Move focus into the cell editor, or back to the "Marca" button when the
+  // editor has just closed.
+  if (editingCell !== null) {
+    document
+      .getElementById(cellDateInputId(editingCell.studentId, editingCell.practiceId))
+      ?.focus();
+  } else if (returnFocusCell !== null) {
+    document
+      .getElementById(markButtonId(returnFocusCell.studentId, returnFocusCell.practiceId))
+      ?.focus();
+    returnFocusCell = null;
+  }
+}
+
+// Mark a delivery with the chosen date. On success the whole table is
+// re-rendered from the returned snapshot; on failure the previous table stays
+// and a visible error is shown.
+async function saveDelivery(studentId, practiceId, date) {
+  statusEl.textContent = "";
+
+  try {
+    const response = await fetch("/api/deliveries", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ studentId, practiceId, date }),
+      cache: "no-store",
+    });
+
+    if (!response.ok) {
+      statusEl.textContent = SAVE_ERROR;
+      return;
+    }
+
+    const data = await response.json();
+    editingCell = null;
+    render(data);
+  } catch {
+    statusEl.textContent = SAVE_ERROR;
   }
 }
 

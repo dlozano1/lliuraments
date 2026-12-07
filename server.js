@@ -13,6 +13,7 @@ import { dirname, join, resolve, sep } from "node:path";
 import {
   addPractice,
   addStudent,
+  markDelivery,
   removePractice,
   removeStudent,
   updatePractice,
@@ -233,6 +234,64 @@ function handlePracticeWrite(request, response, dataFile, action, id) {
   });
 }
 
+// Handler for POST /api/deliveries: an upsert keyed by the
+// (studentId, practiceId) pair.
+function handleDeliveryWrite(request, response, dataFile) {
+  readRequestBody(request, (bodyError, body) => {
+    if (bodyError === "tooLarge") {
+      sendJson(response, 400, { error: "Payload too large" });
+      return;
+    }
+    if (bodyError) {
+      sendJson(response, 400, { error: "Bad request" });
+      return;
+    }
+
+    let payload;
+    try {
+      payload = JSON.parse(body);
+    } catch {
+      sendJson(response, 400, { error: "Invalid JSON body" });
+      return;
+    }
+    if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+      sendJson(response, 400, { error: "Invalid delivery body" });
+      return;
+    }
+    if (!isValidDueDate(payload.date)) {
+      sendJson(response, 400, { error: "A valid date is required" });
+      return;
+    }
+
+    readSnapshot(dataFile, (readError, snapshot) => {
+      if (readError) {
+        sendJson(response, 500, { error: "No s'han pogut carregar les dades." });
+        return;
+      }
+
+      const updated = markDelivery(snapshot, {
+        studentId: payload.studentId,
+        practiceId: payload.practiceId,
+        date: payload.date,
+      });
+
+      // The helper returns its input unchanged when an id does not exist.
+      if (updated === snapshot) {
+        sendJson(response, 404, { error: "Student or practice not found" });
+        return;
+      }
+
+      writeSnapshot(dataFile, updated, (writeError) => {
+        if (writeError) {
+          sendJson(response, 500, { error: "No s'han pogut desar les dades." });
+          return;
+        }
+        sendJson(response, 200, updated);
+      });
+    });
+  });
+}
+
 // Build the server. `dataFile` is the absolute path of the JSON database and
 // `websDir` is the directory static files may be served from.
 export function createServer(dataFile, websDir = fileURLToPath(new URL("./webs", import.meta.url))) {
@@ -338,6 +397,15 @@ export function createServer(dataFile, websDir = fileURLToPath(new URL("./webs",
         request.method === "PUT" ? "update" : "remove",
         id,
       );
+      return;
+    }
+
+    if (pathname === "/api/deliveries") {
+      if (request.method !== "POST") {
+        sendJson(response, 405, { error: "Method not allowed" });
+        return;
+      }
+      handleDeliveryWrite(request, response, dataFile);
       return;
     }
 

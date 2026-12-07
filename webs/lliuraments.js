@@ -93,6 +93,56 @@ export function removeStudent(data, id) {
   };
 }
 
+// --- Delivery mutation helpers --------------------------------------------
+
+// Return a new data object where the (studentId, practiceId) pair is marked
+// with `date`: the row is appended when the pair has no delivery yet and its
+// date is replaced when it already has one. Returns the input unchanged when
+// the student or the practice does not exist. The argument is never mutated.
+export function markDelivery(data, { studentId, practiceId, date }) {
+  const students = Array.isArray(data.students) ? data.students : [];
+  const practices = Array.isArray(data.practices) ? data.practices : [];
+  if (!students.some((student) => student.id === studentId)) return data;
+  if (!practices.some((practice) => practice.id === practiceId)) return data;
+
+  const deliveries = Array.isArray(data.deliveries) ? data.deliveries : [];
+  const index = deliveries.findIndex(
+    (delivery) => delivery.studentId === studentId && delivery.practiceId === practiceId,
+  );
+
+  if (index === -1) {
+    return {
+      ...data,
+      deliveries: [...deliveries, { studentId, practiceId, date }],
+    };
+  }
+
+  return {
+    ...data,
+    deliveries: deliveries.map((delivery, position) =>
+      position === index ? { ...delivery, date } : delivery,
+    ),
+  };
+}
+
+// Return a new data object without the (studentId, practiceId) delivery row,
+// or the input unchanged when the pair has no delivery. The argument is never
+// mutated.
+export function unmarkDelivery(data, { studentId, practiceId }) {
+  const deliveries = Array.isArray(data.deliveries) ? data.deliveries : [];
+  const exists = deliveries.some(
+    (delivery) => delivery.studentId === studentId && delivery.practiceId === practiceId,
+  );
+  if (!exists) return data;
+
+  return {
+    ...data,
+    deliveries: deliveries.filter(
+      (delivery) => !(delivery.studentId === studentId && delivery.practiceId === practiceId),
+    ),
+  };
+}
+
 // --- Practice mutation helpers --------------------------------------------
 
 // Allocate the next practice id: max(id) + 1, or 1 for an empty list.

@@ -451,6 +451,148 @@ test("an unknown practice id answers 404 and changes nothing", async () => {
   }
 });
 
+test("POST /api/deliveries marks an unmarked pair and persists it", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "lliuraments-"));
+  const dataFile = join(dir, "lliuraments.json");
+  await copyFile(join(here, "..", "data", "lliuraments.json"), dataFile);
+  const before = JSON.parse(await readFile(dataFile, "utf8"));
+
+  try {
+    await withServer(dataFile, async (base) => {
+      // Student 5 has no delivery for practice 2 in the fixture data.
+      const response = await sendJsonBody("POST", `${base}/api/deliveries`, {
+        studentId: 5,
+        practiceId: 2,
+        date: "2026-11-01",
+      });
+      assert.equal(response.status, 200);
+      assert.match(response.headers.get("content-type"), /application\/json/);
+
+      const snapshot = await response.json();
+      assert.equal(snapshot.deliveries.length, before.deliveries.length + 1);
+      const marked = snapshot.deliveries.find(
+        (delivery) => delivery.studentId === 5 && delivery.practiceId === 2,
+      );
+      assert.deepEqual(marked, { studentId: 5, practiceId: 2, date: "2026-11-01" });
+
+      // The same snapshot is on disk, not only in the response.
+      const onDisk = JSON.parse(await readFile(dataFile, "utf8"));
+      assert.deepEqual(onDisk, snapshot);
+      assert.ok(
+        onDisk.deliveries.some(
+          (delivery) => delivery.studentId === 5 && delivery.practiceId === 2,
+        ),
+      );
+    });
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("POST /api/deliveries re-marks a pair, replacing its date only", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "lliuraments-"));
+  const dataFile = join(dir, "lliuraments.json");
+  await copyFile(join(here, "..", "data", "lliuraments.json"), dataFile);
+  const before = JSON.parse(await readFile(dataFile, "utf8"));
+
+  try {
+    await withServer(dataFile, async (base) => {
+      // Student 1 / practice 2 is already marked in the fixture data.
+      const response = await sendJsonBody("POST", `${base}/api/deliveries`, {
+        studentId: 1,
+        practiceId: 2,
+        date: "2026-11-01",
+      });
+      assert.equal(response.status, 200);
+
+      const snapshot = await response.json();
+      assert.equal(snapshot.deliveries.length, before.deliveries.length);
+      const rows = snapshot.deliveries.filter(
+        (delivery) => delivery.studentId === 1 && delivery.practiceId === 2,
+      );
+      assert.equal(rows.length, 1);
+      assert.deepEqual(rows[0], { studentId: 1, practiceId: 2, date: "2026-11-01" });
+
+      // Exactly one row for the pair survives on disk too.
+      const onDisk = JSON.parse(await readFile(dataFile, "utf8"));
+      assert.deepEqual(onDisk, snapshot);
+      assert.equal(
+        onDisk.deliveries.filter(
+          (delivery) => delivery.studentId === 1 && delivery.practiceId === 2,
+        ).length,
+        1,
+      );
+    });
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("invalid delivery bodies answer 400 and change nothing", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "lliuraments-"));
+  const dataFile = join(dir, "lliuraments.json");
+  await copyFile(join(here, "..", "data", "lliuraments.json"), dataFile);
+  const before = await readFile(dataFile, "utf8");
+
+  try {
+    await withServer(dataFile, async (base) => {
+      // "2026-13-45" has the right shape but is not a real calendar date.
+      const badDate = await sendJsonBody("POST", `${base}/api/deliveries`, {
+        studentId: 5,
+        practiceId: 2,
+        date: "2026-13-45",
+      });
+      assert.equal(badDate.status, 400);
+      assert.equal(typeof (await badDate.json()).error, "string");
+
+      const malformed = await fetch(`${base}/api/deliveries`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: "{not json",
+      });
+      assert.equal(malformed.status, 400);
+      assert.equal(typeof (await malformed.json()).error, "string");
+
+      const after = await readFile(dataFile, "utf8");
+      assert.equal(after, before, "the data file must not change");
+    });
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("an unknown delivery id answers 404 and changes nothing", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "lliuraments-"));
+  const dataFile = join(dir, "lliuraments.json");
+  await copyFile(join(here, "..", "data", "lliuraments.json"), dataFile);
+  const before = await readFile(dataFile, "utf8");
+
+  try {
+    await withServer(dataFile, async (base) => {
+      const unknownStudent = await sendJsonBody("POST", `${base}/api/deliveries`, {
+        studentId: 999,
+        practiceId: 2,
+        date: "2026-11-01",
+      });
+      assert.equal(unknownStudent.status, 404);
+      assert.equal(typeof (await unknownStudent.json()).error, "string");
+
+      const unknownPractice = await sendJsonBody("POST", `${base}/api/deliveries`, {
+        studentId: 5,
+        practiceId: 999,
+        date: "2026-11-01",
+      });
+      assert.equal(unknownPractice.status, 404);
+      assert.equal(typeof (await unknownPractice.json()).error, "string");
+
+      const after = await readFile(dataFile, "utf8");
+      assert.equal(after, before, "the data file must not change");
+    });
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
 test("no request modifies the real data/lliuraments.json", async () => {
   const before = await readFile(realDataFile, "utf8");
 
@@ -475,6 +617,11 @@ test("no request modifies the real data/lliuraments.json", async () => {
         dueDate: "2026-12-15",
       });
       await fetch(`${base}/api/practices/1`, { method: "DELETE" });
+      await sendJsonBody("POST", `${base}/api/deliveries`, {
+        studentId: 5,
+        practiceId: 2,
+        date: "2026-11-01",
+      });
     });
   } finally {
     await rm(dir, { recursive: true, force: true });

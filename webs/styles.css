@@ -225,6 +225,38 @@ footer {
   color: var(--muted);
 }
 
+/* Inline delivery editor: stays on one compact line inside its cell. */
+.cell-editor {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  min-width: 0;
+}
+
+.cell-editor label {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.cell-editor input {
+  min-width: 0;
+  width: 8.5rem;
+  max-width: 100%;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--card-bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.875rem;
+}
+
+.cell-editor .link-button {
+  font-size: 0.875rem;
+}
+
 /* States are shown as badges; the text is always present. */
 .badge {
   display: inline-block;
@@ -451,6 +483,16 @@ input:focus-visible {
   .cell {
     justify-content: flex-end;
     flex: 1 1 auto;
+  }
+
+  /* The editor may wrap inside the narrow mobile cell. */
+  .cell-editor {
+    justify-content: flex-end;
+    width: 100%;
+  }
+
+  .cell-editor input {
+    width: 7.5rem;
   }
 
   /* The name and its actions may wrap so the full name stays readable. */

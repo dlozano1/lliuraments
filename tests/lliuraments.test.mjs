@@ -8,10 +8,12 @@ import {
   addStudent,
   cellState,
   formatDate,
+  markDelivery,
   nextPracticeId,
   nextStudentId,
   removePractice,
   removeStudent,
+  unmarkDelivery,
   updatePractice,
   updateStudent,
 } from "../webs/lliuraments.js";
@@ -238,5 +240,90 @@ test("removePractice removes the practice and cascades its deliveries", () => {
 test("removePractice returns the input unchanged for an unknown id", () => {
   const data = practiceData();
   const next = removePractice(data, 999);
+  assert.strictEqual(next, data);
+});
+
+// --- Delivery mutation helpers --------------------------------------------
+
+test("markDelivery appends a row for an unmarked pair without mutating the input", () => {
+  const data = practiceData();
+  const original = structuredClone(data);
+
+  // Student 2 has no delivery for practice 3 yet.
+  const next = markDelivery(data, {
+    studentId: 2,
+    practiceId: 3,
+    date: "2026-11-20",
+  });
+
+  assert.notStrictEqual(next, data);
+  assert.deepEqual(data, original, "the input data must not be mutated");
+  assert.equal(next.deliveries.length, data.deliveries.length + 1);
+  assert.deepEqual(next.deliveries.at(-1), {
+    studentId: 2,
+    practiceId: 3,
+    date: "2026-11-20",
+  });
+});
+
+test("markDelivery replaces the date of an existing pair and keeps one row", () => {
+  const data = practiceData();
+  const original = structuredClone(data);
+
+  const next = markDelivery(data, {
+    studentId: 1,
+    practiceId: 1,
+    date: "2026-10-18",
+  });
+
+  assert.notStrictEqual(next, data);
+  assert.deepEqual(data, original, "the input data must not be mutated");
+  assert.equal(next.deliveries.length, data.deliveries.length);
+  const rows = next.deliveries.filter(
+    (delivery) => delivery.studentId === 1 && delivery.practiceId === 1,
+  );
+  assert.equal(rows.length, 1);
+  assert.deepEqual(rows[0], { studentId: 1, practiceId: 1, date: "2026-10-18" });
+});
+
+test("markDelivery returns the input unchanged for an unknown student", () => {
+  const data = practiceData();
+  const next = markDelivery(data, {
+    studentId: 999,
+    practiceId: 1,
+    date: "2026-10-18",
+  });
+  assert.strictEqual(next, data);
+});
+
+test("markDelivery returns the input unchanged for an unknown practice", () => {
+  const data = practiceData();
+  const next = markDelivery(data, {
+    studentId: 1,
+    practiceId: 999,
+    date: "2026-10-18",
+  });
+  assert.strictEqual(next, data);
+});
+
+test("unmarkDelivery removes the pair's row without mutating the input", () => {
+  const data = practiceData();
+  const original = structuredClone(data);
+
+  const next = unmarkDelivery(data, { studentId: 1, practiceId: 3 });
+
+  assert.notStrictEqual(next, data);
+  assert.deepEqual(data, original, "the input data must not be mutated");
+  assert.equal(next.deliveries.length, data.deliveries.length - 1);
+  assert.ok(
+    next.deliveries.every(
+      (delivery) => !(delivery.studentId === 1 && delivery.practiceId === 3),
+    ),
+  );
+});
+
+test("unmarkDelivery returns the input unchanged when the pair is absent", () => {
+  const data = practiceData();
+  const next = unmarkDelivery(data, { studentId: 2, practiceId: 3 });
   assert.strictEqual(next, data);
 });
