@@ -55,6 +55,47 @@ export function formatDate(isoDate) {
   return `${day}/${month}/${year}`;
 }
 
+// Count how many practices a student has done on time, late or still pending.
+// One count per practice, derived with `cellState`, so a practice with no
+// delivery row for the student counts as pending. The arguments are never
+// mutated.
+export function studentSummary(deliveries, practices, studentId) {
+  const list = Array.isArray(practices) ? practices : [];
+  const summary = { done: 0, late: 0, pending: 0 };
+  for (const practice of list) {
+    const state = cellState(deliveries, practices, studentId, practice.id);
+    summary[state] += 1;
+  }
+  return summary;
+}
+
+// Percentage (0-100, rounded) of students who have a delivery row for the
+// practice, whatever its state. No students means 0%. The arguments are never
+// mutated.
+export function deliveryPercent(deliveries, students, practiceId) {
+  const studentList = Array.isArray(students) ? students : [];
+  if (studentList.length === 0) return 0;
+
+  const deliveryList = Array.isArray(deliveries) ? deliveries : [];
+  const marked = studentList.filter((student) =>
+    deliveryList.some(
+      (delivery) =>
+        delivery.studentId === student.id && delivery.practiceId === practiceId,
+    ),
+  ).length;
+
+  return Math.round((marked / studentList.length) * 100);
+}
+
+// Whole number of days from `today` to `dueDate` (both YYYY-MM-DD): negative
+// when the due date is in the past and 0 when the two dates are equal.
+export function daysLeft(dueDate, today) {
+  const due = Date.parse(`${dueDate}T00:00:00Z`);
+  const now = Date.parse(`${today}T00:00:00Z`);
+  if (!Number.isFinite(due) || !Number.isFinite(now)) return 0;
+  return Math.round((due - now) / (24 * 60 * 60 * 1000));
+}
+
 // Allocate the next student id: max(id) + 1, or 1 for an empty list.
 export function nextStudentId(students) {
   if (!Array.isArray(students) || students.length === 0) return 1;

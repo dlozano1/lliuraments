@@ -4,9 +4,12 @@
 
 import {
   cellState,
+  daysLeft,
+  deliveryPercent,
   formatDate,
   isLocked,
   STATES,
+  studentSummary,
   unmarkDelivery,
 } from "./lliuraments.js";
 
@@ -45,7 +48,10 @@ function showMessage(message) {
   statusEl.textContent = message;
 }
 
-function buildHeader(practices) {
+function buildHeader(data) {
+  const practices = data.practices ?? [];
+  const today = todayIso();
+
   headRowEl.replaceChildren();
 
   // The empty corner cell keeps the name column aligned with the header.
@@ -54,14 +60,29 @@ function buildHeader(practices) {
   headRowEl.appendChild(corner);
 
   for (const practice of practices) {
-    headRowEl.appendChild(buildPracticeHeader(practice));
+    headRowEl.appendChild(buildPracticeHeader(practice, data, today));
   }
+
+  // Two summary columns close the header: the per-student totals and the
+  // per-practice statistics (shown in the practice headers).
+  const totals = document.createElement("th");
+  totals.scope = "col";
+  totals.className = "summary-head";
+  totals.textContent = "Totals";
+  headRowEl.appendChild(totals);
+
+  const stats = document.createElement("th");
+  stats.scope = "col";
+  stats.className = "summary-head";
+  stats.textContent = "Estadístiques";
+  headRowEl.appendChild(stats);
 }
 
 // A practice column header: a narrow title (up to two lines), then one small
-// line with the due date and the edit/delete actions. While being edited it
-// becomes a compact title + date form.
-function buildPracticeHeader(practice) {
+// line with the due date and the edit/delete actions, then the practice stats
+// (delivery percentage and days left). While being edited it becomes a compact
+// title + date form.
+function buildPracticeHeader(practice, data, today) {
   const th = document.createElement("th");
   th.scope = "col";
   th.className = "practice-head";
@@ -142,7 +163,14 @@ function buildPracticeHeader(practice) {
 
   actions.append(edit, remove);
   meta.append(date, actions);
-  th.append(title, meta);
+
+  const stats = document.createElement("span");
+  stats.className = "practice-stats";
+  const percent = deliveryPercent(data.deliveries, data.students, practice.id);
+  const days = daysLeft(practice.dueDate, today);
+  stats.textContent = `${percent}% · ${days} dies`;
+
+  th.append(title, meta, stats);
   return th;
 }
 
@@ -337,6 +365,20 @@ function buildRow(student, practices, data) {
     tr.appendChild(td);
   }
 
+  const totals = studentSummary(data.deliveries, data.practices, student.id);
+  const totalsCell = document.createElement("td");
+  totalsCell.className = "summary-totals";
+  totalsCell.dataset.label = "Totals";
+  totalsCell.textContent = `${totals.done}L · ${totals.late}T · ${totals.pending}P`;
+  tr.appendChild(totalsCell);
+
+  // The statistics are per practice and live in the practice headers, so the
+  // student-row cells of this column stay empty.
+  const statsCell = document.createElement("td");
+  statsCell.className = "summary-stats";
+  statsCell.dataset.label = "Estadístiques";
+  tr.appendChild(statsCell);
+
   return tr;
 }
 
@@ -411,12 +453,12 @@ function render(data) {
     return;
   }
 
-  buildHeader(practices);
+  buildHeader(data);
 
   bodyEl.replaceChildren();
   for (const student of students) {
     if (student.id === editingId) {
-      bodyEl.appendChild(buildEditRow(student, practices.length + 1));
+      bodyEl.appendChild(buildEditRow(student, practices.length + 3));
     } else {
       bodyEl.appendChild(buildRow(student, practices, data));
     }

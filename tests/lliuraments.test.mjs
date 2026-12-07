@@ -7,6 +7,8 @@ import {
   addPractice,
   addStudent,
   cellState,
+  daysLeft,
+  deliveryPercent,
   formatDate,
   isLocked,
   markDelivery,
@@ -14,6 +16,7 @@ import {
   nextStudentId,
   removePractice,
   removeStudent,
+  studentSummary,
   unmarkDelivery,
   updatePractice,
   updateStudent,
@@ -55,6 +58,54 @@ test("formatDate turns YYYY-MM-DD into DD/MM/YYYY", () => {
 
 test("formatDate keeps a non-date value unchanged", () => {
   assert.equal(formatDate(""), "");
+});
+
+// --- Summaries -------------------------------------------------------------
+
+test("studentSummary counts one state per practice", () => {
+  const deliveries = [
+    { studentId: 1, practiceId: 1, date: "2026-10-12" }, // before due date
+    { studentId: 1, practiceId: 2, date: "2026-11-08" }, // after due date
+    // practice 3 has no delivery for student 1
+  ];
+  assert.deepEqual(studentSummary(deliveries, practices, 1), {
+    done: 1,
+    late: 1,
+    pending: 1,
+  });
+});
+
+test("studentSummary counts every practice as pending when the student has no deliveries", () => {
+  assert.deepEqual(studentSummary([], practices, 9), {
+    done: 0,
+    late: 0,
+    pending: 3,
+  });
+});
+
+test("deliveryPercent rounds the share of students with a delivery row", () => {
+  const students = [{ id: 1 }, { id: 2 }, { id: 3 }, { id: 4 }];
+  const deliveries = [
+    { studentId: 1, practiceId: 1, date: "2026-10-12" },
+    { studentId: 2, practiceId: 1, date: "2026-10-20" },
+    { studentId: 3, practiceId: 1, date: "2026-10-14" },
+    { studentId: 4, practiceId: 1, date: "2026-10-18" },
+  ];
+
+  // 0 of 4.
+  assert.equal(deliveryPercent([], students, 1), 0);
+  // 2 of 3 -> 66.66% -> 67%.
+  assert.equal(deliveryPercent(deliveries.slice(0, 2), students.slice(0, 3), 1), 67);
+  // 4 of 4.
+  assert.equal(deliveryPercent(deliveries, students, 1), 100);
+  // No students -> 0%.
+  assert.equal(deliveryPercent(deliveries, [], 1), 0);
+});
+
+test("daysLeft is positive in the future, zero on the day and negative in the past", () => {
+  assert.equal(daysLeft("2026-12-12", "2026-12-07"), 5);
+  assert.equal(daysLeft("2026-12-07", "2026-12-07"), 0);
+  assert.equal(daysLeft("2026-11-30", "2026-12-07"), -7);
 });
 
 // --- Student mutation helpers ---------------------------------------------
