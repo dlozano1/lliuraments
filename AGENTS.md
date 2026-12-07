@@ -1,10 +1,10 @@
 # AGENTS.md — OpenCode harness for Lliuraments
 
-This repository is driven by Spec Driven Development: an orchestrator agent, a programmer subagent and a reviewer subagent (defined in `.agents/agents/`), one command (`/next-task`, defined in `.agents/commands/next-task.md`) and two skills (`project-design` and `code-review`, defined in `.agents/skills/`). `.opencode/` is a symlink to `.agents/`; always write to `.agents/`, never through `.opencode/`.
+This repository is driven by Spec Driven Development: an orchestrator agent, a programmer subagent and a reviewer subagent (defined in `.agents/agents/`), two commands (`/next-task` and `/run-tasks`, defined in `.agents/commands/`) and two skills (`project-design` and `code-review`, defined in `.agents/skills/`). `.opencode/` is a symlink to `.agents/`; always write to `.agents/`, never through `.opencode/`.
 
 ## When the task flow runs
 
-- The task workflow runs **only** when the user invokes `/next-task` or explicitly asks to continue task-driven development.
+- The task workflow runs **only** when the user invokes `/next-task` or `/run-tasks`, or explicitly asks to continue task-driven development.
 - For normal prompts — greetings, questions, debugging, one-off fixes — answer normally and do **not** start the task workflow and do **not** touch the "## Tasks" section of PLAN.md.
 
 ## Tasks and statuses
@@ -14,8 +14,14 @@ This repository is driven by Spec Driven Development: an orchestrator agent, a p
 
 ## /next-task
 
+- Resets any task left `[in progress]` or `[in review]` by an interrupted run back to `[ready]` first.
 - Picks the `[ready]` task with the lowest number (the highest priority), implements that one task only, validates its acceptance criteria, marks it `[done]` only when every criterion passes, and commits it (`TXX: <title>`). On validation failure the task goes back to `[ready]` with the reason written under it, uncommitted.
 - Roles: the **orchestrator** coordinates (it never writes code; it edits only the "## Tasks" section of PLAN.md and makes the commit itself), the **programmer** implements, the **reviewer** verifies (never edits files).
+
+## /run-tasks
+
+- Runs the `/next-task` steps once per cycle, one task per cycle, re-reading PLAN.md before and after every cycle.
+- Stops when no `[ready]` task is left, as soon as a cycle fails, or after `$ARGUMENTS` completed tasks (10 if no number is given), and prints a summary: the tasks done, the task that failed (if any) and what is left.
 
 ## Skills
 
@@ -28,6 +34,8 @@ This repository is driven by Spec Driven Development: an orchestrator agent, a p
 - `webs/`: the whole web app — `index.html`, `styles.css`, `main.js` (DOM glue) and `lliuraments.js` (pure domain logic, ES module shared by browser and tests). No web files live at the repository root.
 - `data/lliuraments.json`: the whole database, read per request and rewritten atomically on every change.
 - `tests/`: unit tests (`lliuraments.test.mjs`) and API tests (`api.test.mjs`).
+- `package.json`: `npm start` (`node server.js`) and `npm test` (`node --test`); ES modules (`"type": "module"`), zero dependencies and no build step.
+- `opencode.json`: the OpenCode configuration — the default agent is `build` and `git push` asks for permission before running.
 - The app runs with `npm start` and opens at `http://localhost:3000`.
 
 ## Validation
