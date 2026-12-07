@@ -4,11 +4,15 @@ import { test } from "node:test";
 import assert from "node:assert";
 
 import {
+  addPractice,
   addStudent,
   cellState,
   formatDate,
+  nextPracticeId,
   nextStudentId,
+  removePractice,
   removeStudent,
+  updatePractice,
   updateStudent,
 } from "../webs/lliuraments.js";
 
@@ -134,5 +138,105 @@ test("removeStudent removes the student and cascades its deliveries", () => {
 test("removeStudent returns the input unchanged for an unknown id", () => {
   const data = studentData();
   const next = removeStudent(data, 999);
+  assert.strictEqual(next, data);
+});
+
+// --- Practice mutation helpers --------------------------------------------
+
+function practiceData() {
+  return {
+    practices: [
+      { id: 1, title: "Arrays", dueDate: "2026-10-15" },
+      { id: 3, title: "Recursion", dueDate: "2026-11-05" },
+    ],
+    students: [
+      { id: 1, name: "Aitana Ruiz", group: "DAM1" },
+      { id: 2, name: "Marc Soler", group: "DAM1" },
+    ],
+    deliveries: [
+      { studentId: 1, practiceId: 1, date: "2026-10-12" },
+      { studentId: 2, practiceId: 1, date: "2026-10-20" },
+      { studentId: 1, practiceId: 3, date: "2026-11-08" },
+    ],
+  };
+}
+
+test("nextPracticeId returns 1 for an empty list", () => {
+  assert.equal(nextPracticeId([]), 1);
+});
+
+test("nextPracticeId returns max(id) + 1 and tolerates gaps", () => {
+  assert.equal(nextPracticeId([{ id: 1 }, { id: 3 }, { id: 7 }]), 8);
+});
+
+test("addPractice appends a practice with a fresh id and does not mutate the input", () => {
+  const data = practiceData();
+  const original = structuredClone(data);
+
+  const next = addPractice(data, { title: "Sorting", dueDate: "2026-11-25" });
+
+  assert.notStrictEqual(next, data);
+  assert.deepEqual(data, original, "the input data must not be mutated");
+  assert.equal(next.practices.length, 3);
+  assert.deepEqual(next.practices[2], {
+    id: 4,
+    title: "Sorting",
+    dueDate: "2026-11-25",
+  });
+  assert.equal(next.deliveries.length, 3);
+});
+
+test("addPractice allocates id 1 for a data object with no practices", () => {
+  const data = { practices: [], students: [], deliveries: [] };
+  const next = addPractice(data, { title: "Primera", dueDate: "2026-01-10" });
+  assert.deepEqual(next.practices, [{ id: 1, title: "Primera", dueDate: "2026-01-10" }]);
+});
+
+test("updatePractice replaces title and dueDate without mutating the input", () => {
+  const data = practiceData();
+  const original = structuredClone(data);
+
+  const next = updatePractice(data, 3, {
+    title: "Recursion avançada",
+    dueDate: "2026-12-01",
+  });
+
+  assert.notStrictEqual(next, data);
+  assert.deepEqual(data, original, "the input data must not be mutated");
+  assert.deepEqual(next.practices[1], {
+    id: 3,
+    title: "Recursion avançada",
+    dueDate: "2026-12-01",
+  });
+  assert.deepEqual(next.practices[0], data.practices[0]);
+});
+
+test("updatePractice returns the input unchanged for an unknown id", () => {
+  const data = practiceData();
+  const next = updatePractice(data, 999, { title: "Fantasma", dueDate: "2026-01-01" });
+  assert.strictEqual(next, data);
+});
+
+test("removePractice removes the practice and cascades its deliveries", () => {
+  const data = practiceData();
+  const original = structuredClone(data);
+
+  const next = removePractice(data, 1);
+
+  assert.notStrictEqual(next, data);
+  assert.deepEqual(data, original, "the input data must not be mutated");
+  assert.deepEqual(
+    next.practices.map((practice) => practice.id),
+    [3],
+  );
+  assert.deepEqual(
+    next.deliveries.map((delivery) => delivery.practiceId),
+    [3],
+  );
+});
+
+test("removePractice returns the input unchanged for an unknown id", () => {
+  const data = practiceData();
+  const next = removePractice(data, 999);
   assert.strictEqual(next, data);
 });

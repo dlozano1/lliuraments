@@ -156,16 +156,55 @@ footer {
 }
 
 .practice-title {
+  display: block;
   white-space: normal;
   font-weight: 600;
+  overflow-wrap: break-word;
 }
 
-.practice-date {
-  display: block;
+/* Date and actions share one small-text line under the title. */
+.practice-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-2);
   margin-top: var(--space-1);
   font-size: 0.75rem;
   font-weight: 400;
   color: var(--muted);
+}
+
+.practice-date {
+  font-size: inherit;
+}
+
+.practice-actions {
+  display: flex;
+  gap: var(--space-2);
+}
+
+/* The edit form lives inside the narrow header column. */
+.practice-edit-form {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-2);
+  font-weight: 400;
+}
+
+.practice-edit-form .field input {
+  min-width: 0;
+  width: 100%;
+  padding: var(--space-1) var(--space-2);
+}
+
+.practice-edit-form .form-actions {
+  flex-wrap: wrap;
+}
+
+.practice-edit-form .button {
+  padding: var(--space-1) var(--space-2);
+  font-size: 0.8125rem;
 }
 
 .matrix th[scope="row"] {
@@ -361,6 +400,17 @@ input:focus-visible {
   /* The empty corner is hidden on mobile; only the practice headers show. */
   .matrix thead th:first-child {
     display: none;
+  }
+
+  /* On mobile each practice header stacks title, date and actions. */
+  .practice-meta {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--space-1);
+  }
+
+  .practice-edit-form {
+    width: 100%;
   }
 
   /* Each student row is a card. */

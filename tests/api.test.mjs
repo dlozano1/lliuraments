@@ -294,6 +294,163 @@ test("an unknown student id answers 404 and changes nothing", async () => {
   }
 });
 
+test("POST /api/practices adds a practice and persists it to the temp file", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "lliuraments-"));
+  const dataFile = join(dir, "lliuraments.json");
+  await copyFile(join(here, "..", "data", "lliuraments.json"), dataFile);
+  const before = JSON.parse(await readFile(dataFile, "utf8"));
+  const expectedId = Math.max(...before.practices.map((practice) => practice.id)) + 1;
+
+  try {
+    await withServer(dataFile, async (base) => {
+      const response = await sendJsonBody("POST", `${base}/api/practices`, {
+        title: "Testing",
+        dueDate: "2026-12-15",
+      });
+      assert.equal(response.status, 200);
+      assert.match(response.headers.get("content-type"), /application\/json/);
+
+      const snapshot = await response.json();
+      assert.equal(snapshot.practices.length, before.practices.length + 1);
+      const added = snapshot.practices.find((practice) => practice.id === expectedId);
+      assert.deepEqual(added, {
+        id: expectedId,
+        title: "Testing",
+        dueDate: "2026-12-15",
+      });
+
+      // The same snapshot is on disk, not only in the response.
+      const onDisk = JSON.parse(await readFile(dataFile, "utf8"));
+      assert.deepEqual(onDisk, snapshot);
+    });
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("PUT /api/practices/:id edits a practice and persists it to the temp file", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "lliuraments-"));
+  const dataFile = join(dir, "lliuraments.json");
+  await copyFile(join(here, "..", "data", "lliuraments.json"), dataFile);
+
+  try {
+    await withServer(dataFile, async (base) => {
+      const response = await sendJsonBody("PUT", `${base}/api/practices/2`, {
+        title: "Recursion avançada",
+        dueDate: "2026-12-01",
+      });
+      assert.equal(response.status, 200);
+
+      const snapshot = await response.json();
+      const edited = snapshot.practices.find((practice) => practice.id === 2);
+      assert.deepEqual(edited, {
+        id: 2,
+        title: "Recursion avançada",
+        dueDate: "2026-12-01",
+      });
+      assert.equal(snapshot.practices.length, 3);
+
+      const onDisk = JSON.parse(await readFile(dataFile, "utf8"));
+      assert.deepEqual(onDisk, snapshot);
+    });
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("DELETE /api/practices/:id deletes the practice and cascades its deliveries", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "lliuraments-"));
+  const dataFile = join(dir, "lliuraments.json");
+  await copyFile(join(here, "..", "data", "lliuraments.json"), dataFile);
+  const before = JSON.parse(await readFile(dataFile, "utf8"));
+  const expectedDeliveries =
+    before.deliveries.length - before.deliveries.filter((row) => row.practiceId === 1).length;
+
+  try {
+    await withServer(dataFile, async (base) => {
+      const response = await fetch(`${base}/api/practices/1`, { method: "DELETE" });
+      assert.equal(response.status, 200);
+
+      const snapshot = await response.json();
+      assert.equal(snapshot.practices.length, before.practices.length - 1);
+      assert.ok(snapshot.practices.every((practice) => practice.id !== 1));
+      assert.ok(snapshot.deliveries.every((delivery) => delivery.practiceId !== 1));
+      assert.equal(snapshot.deliveries.length, expectedDeliveries);
+
+      const onDisk = JSON.parse(await readFile(dataFile, "utf8"));
+      assert.deepEqual(onDisk, snapshot);
+      assert.ok(onDisk.deliveries.every((delivery) => delivery.practiceId !== 1));
+    });
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("invalid practice bodies answer 400 and change nothing", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "lliuraments-"));
+  const dataFile = join(dir, "lliuraments.json");
+  await copyFile(join(here, "..", "data", "lliuraments.json"), dataFile);
+  const before = await readFile(dataFile, "utf8");
+
+  try {
+    await withServer(dataFile, async (base) => {
+      const emptyTitle = await sendJsonBody("POST", `${base}/api/practices`, {
+        title: "   ",
+        dueDate: "2026-12-15",
+      });
+      assert.equal(emptyTitle.status, 400);
+      assert.equal(typeof (await emptyTitle.json()).error, "string");
+
+      // "2026-13-45" has the right shape but is not a real calendar date.
+      const badDate = await sendJsonBody("POST", `${base}/api/practices`, {
+        title: "Testing",
+        dueDate: "2026-13-45",
+      });
+      assert.equal(badDate.status, 400);
+      assert.equal(typeof (await badDate.json()).error, "string");
+
+      const malformed = await fetch(`${base}/api/practices`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: "{not json",
+      });
+      assert.equal(malformed.status, 400);
+
+      const after = await readFile(dataFile, "utf8");
+      assert.equal(after, before, "the data file must not change");
+    });
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("an unknown practice id answers 404 and changes nothing", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "lliuraments-"));
+  const dataFile = join(dir, "lliuraments.json");
+  await copyFile(join(here, "..", "data", "lliuraments.json"), dataFile);
+  const before = await readFile(dataFile, "utf8");
+
+  try {
+    await withServer(dataFile, async (base) => {
+      const put = await sendJsonBody("PUT", `${base}/api/practices/999`, {
+        title: "Fantasma",
+        dueDate: "2026-01-01",
+      });
+      assert.equal(put.status, 404);
+      assert.equal(typeof (await put.json()).error, "string");
+
+      const del = await fetch(`${base}/api/practices/999`, { method: "DELETE" });
+      assert.equal(del.status, 404);
+      assert.equal(typeof (await del.json()).error, "string");
+
+      const after = await readFile(dataFile, "utf8");
+      assert.equal(after, before, "the data file must not change");
+    });
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
 test("no request modifies the real data/lliuraments.json", async () => {
   const before = await readFile(realDataFile, "utf8");
 
@@ -309,6 +466,15 @@ test("no request modifies the real data/lliuraments.json", async () => {
       await sendJsonBody("POST", `${base}/api/students`, { name: "Temp", group: "TMP" });
       await sendJsonBody("PUT", `${base}/api/students/1`, { name: "Temp", group: "TMP" });
       await fetch(`${base}/api/students/1`, { method: "DELETE" });
+      await sendJsonBody("POST", `${base}/api/practices`, {
+        title: "Temp",
+        dueDate: "2026-12-15",
+      });
+      await sendJsonBody("PUT", `${base}/api/practices/1`, {
+        title: "Temp",
+        dueDate: "2026-12-15",
+      });
+      await fetch(`${base}/api/practices/1`, { method: "DELETE" });
     });
   } finally {
     await rm(dir, { recursive: true, force: true });

@@ -92,3 +92,49 @@ export function removeStudent(data, id) {
     deliveries: deliveries.filter((delivery) => delivery.studentId !== id),
   };
 }
+
+// --- Practice mutation helpers --------------------------------------------
+
+// Allocate the next practice id: max(id) + 1, or 1 for an empty list.
+export function nextPracticeId(practices) {
+  if (!Array.isArray(practices) || practices.length === 0) return 1;
+  let max = 0;
+  for (const practice of practices) {
+    if (Number.isInteger(practice.id) && practice.id > max) max = practice.id;
+  }
+  return max + 1;
+}
+
+// Return a new data object with a practice appended under a fresh id. The
+// argument is never mutated.
+export function addPractice(data, { title, dueDate }) {
+  const practices = Array.isArray(data.practices) ? data.practices : [];
+  const practice = { id: nextPracticeId(practices), title, dueDate };
+  return { ...data, practices: [...practices, practice] };
+}
+
+// Return a new data object with the practice's title and dueDate replaced, or
+// the input unchanged when the id does not exist.
+export function updatePractice(data, id, { title, dueDate }) {
+  const practices = Array.isArray(data.practices) ? data.practices : [];
+  if (!practices.some((practice) => practice.id === id)) return data;
+  return {
+    ...data,
+    practices: practices.map((practice) =>
+      practice.id === id ? { ...practice, title, dueDate } : practice,
+    ),
+  };
+}
+
+// Return a new data object without the practice and without its deliveries
+// rows (cascade), or the input unchanged when the id does not exist.
+export function removePractice(data, id) {
+  const practices = Array.isArray(data.practices) ? data.practices : [];
+  if (!practices.some((practice) => practice.id === id)) return data;
+  const deliveries = Array.isArray(data.deliveries) ? data.deliveries : [];
+  return {
+    ...data,
+    practices: practices.filter((practice) => practice.id !== id),
+    deliveries: deliveries.filter((delivery) => delivery.practiceId !== id),
+  };
+}

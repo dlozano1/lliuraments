@@ -1,6 +1,6 @@
-// Page glue: fetch the snapshot, render the matrix and handle the student
-// forms. All domain logic lives in lliuraments.js; this file only touches the
-// DOM and the API.
+// Page glue: fetch the snapshot, render the matrix and handle the student and
+// practice forms. All domain logic lives in lliuraments.js; this file only
+// touches the DOM and the API.
 
 import { cellState, formatDate, STATES } from "./lliuraments.js";
 
@@ -14,12 +14,18 @@ const studentForm = document.getElementById("student-form");
 const studentNameInput = document.getElementById("student-name");
 const studentGroupInput = document.getElementById("student-group");
 
+const practicesStatusEl = document.getElementById("practices-status");
+const practiceForm = document.getElementById("practice-form");
+const practiceTitleInput = document.getElementById("practice-title");
+const practiceDueDateInput = document.getElementById("practice-due-date");
+
 const SAVE_ERROR = "S'ha produït un error. Torna-ho a provar.";
 
-// The last snapshot received from the server, and the student currently being
-// edited (null when no row is in edit mode).
+// The last snapshot received from the server, and the row or column currently
+// being edited (null when nothing is in edit mode).
 let currentData = null;
 let editingId = null;
+let editingPracticeId = null;
 
 // Replace the whole table content with a plain message (no table shown).
 function showMessage(message) {
@@ -38,21 +44,96 @@ function buildHeader(practices) {
   headRowEl.appendChild(corner);
 
   for (const practice of practices) {
-    const th = document.createElement("th");
-    th.scope = "col";
-
-    const title = document.createElement("span");
-    title.className = "practice-title";
-    title.textContent = practice.title;
-
-    const date = document.createElement("span");
-    date.className = "practice-date";
-    date.textContent = formatDate(practice.dueDate);
-
-    th.appendChild(title);
-    th.appendChild(date);
-    headRowEl.appendChild(th);
+    headRowEl.appendChild(buildPracticeHeader(practice));
   }
+}
+
+// A practice column header: a narrow title (up to two lines), then one small
+// line with the due date and the edit/delete actions. While being edited it
+// becomes a compact title + date form.
+function buildPracticeHeader(practice) {
+  const th = document.createElement("th");
+  th.scope = "col";
+  th.className = "practice-head";
+
+  if (practice.id === editingPracticeId) {
+    const form = document.createElement("form");
+    form.className = "form practice-edit-form";
+
+    const titleField = buildField(
+      "Títol",
+      practice.title,
+      `edit-practice-title-${practice.id}`,
+    );
+    const dateField = buildField(
+      "Data de lliurament",
+      practice.dueDate,
+      `edit-practice-due-${practice.id}`,
+      "date",
+    );
+
+    const actions = document.createElement("div");
+    actions.className = "form-actions";
+
+    const save = document.createElement("button");
+    save.type = "submit";
+    save.className = "button";
+    save.textContent = "Desa";
+
+    const cancel = document.createElement("button");
+    cancel.type = "button";
+    cancel.className = "button button--secondary";
+    cancel.textContent = "Cancel·la";
+    cancel.addEventListener("click", () => {
+      editingPracticeId = null;
+      render(currentData);
+    });
+
+    actions.append(save, cancel);
+    form.append(titleField.wrapper, dateField.wrapper, actions);
+
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      savePractice(practice.id, titleField.input.value, dateField.input.value);
+    });
+
+    th.appendChild(form);
+    return th;
+  }
+
+  const title = document.createElement("span");
+  title.className = "practice-title";
+  title.textContent = practice.title;
+
+  const meta = document.createElement("span");
+  meta.className = "practice-meta";
+
+  const date = document.createElement("span");
+  date.className = "practice-date";
+  date.textContent = formatDate(practice.dueDate);
+
+  const actions = document.createElement("span");
+  actions.className = "practice-actions";
+
+  const edit = document.createElement("button");
+  edit.type = "button";
+  edit.className = "link-button";
+  edit.textContent = "Edita";
+  edit.addEventListener("click", () => {
+    editingPracticeId = practice.id;
+    render(currentData);
+  });
+
+  const remove = document.createElement("button");
+  remove.type = "button";
+  remove.className = "link-button link-button--danger";
+  remove.textContent = "Esborra";
+  remove.addEventListener("click", () => deletePractice(practice));
+
+  actions.append(edit, remove);
+  meta.append(date, actions);
+  th.append(title, meta);
+  return th;
 }
 
 function buildCell(state, delivery) {
@@ -134,7 +215,7 @@ function buildRow(student, practices, data) {
   return tr;
 }
 
-function buildField(labelText, value, inputId) {
+function buildField(labelText, value, inputId, type = "text") {
   const wrapper = document.createElement("div");
   wrapper.className = "field";
 
@@ -145,7 +226,7 @@ function buildField(labelText, value, inputId) {
   const input = document.createElement("input");
   input.id = inputId;
   input.name = inputId;
-  input.type = "text";
+  input.type = type;
   input.value = value;
   input.required = true;
 
@@ -223,6 +304,11 @@ function render(data) {
   if (editingId !== null) {
     document.getElementById(`edit-name-${editingId}`)?.focus();
   }
+
+  // Move focus into the practice header when a column enters edit mode.
+  if (editingPracticeId !== null) {
+    document.getElementById(`edit-practice-title-${editingPracticeId}`)?.focus();
+  }
 }
 
 // Send a write request and re-render from the returned snapshot. On any
@@ -286,6 +372,73 @@ studentForm.addEventListener("submit", async (event) => {
   if (saved) {
     studentForm.reset();
     studentNameInput.focus();
+  }
+});
+
+// --- Practices -------------------------------------------------------------
+
+// Send a practice write request and re-render from the returned snapshot. On
+// any failure the previous table is kept and a visible error is shown.
+async function sendPracticeRequest(method, url, body) {
+  practicesStatusEl.textContent = "";
+
+  try {
+    const response = await fetch(url, {
+      method,
+      headers: body ? { "Content-Type": "application/json" } : undefined,
+      body: body ? JSON.stringify(body) : undefined,
+      cache: "no-store",
+    });
+
+    if (!response.ok) {
+      practicesStatusEl.textContent = SAVE_ERROR;
+      return false;
+    }
+
+    const data = await response.json();
+    editingPracticeId = null;
+    render(data);
+    return true;
+  } catch {
+    practicesStatusEl.textContent = SAVE_ERROR;
+    return false;
+  }
+}
+
+async function deletePractice(practice) {
+  const confirmed = window.confirm(
+    `Segur que vols esborrar la pràctica ${practice.title}?`,
+  );
+  if (!confirmed) return;
+  await sendPracticeRequest("DELETE", `/api/practices/${practice.id}`);
+}
+
+async function savePractice(id, title, dueDate) {
+  const trimmedTitle = title.trim();
+  if (!trimmedTitle || !dueDate) {
+    practicesStatusEl.textContent = SAVE_ERROR;
+    return;
+  }
+  await sendPracticeRequest("PUT", `/api/practices/${id}`, {
+    title: trimmedTitle,
+    dueDate,
+  });
+}
+
+practiceForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+
+  const title = practiceTitleInput.value.trim();
+  const dueDate = practiceDueDateInput.value;
+  if (!title || !dueDate) {
+    practicesStatusEl.textContent = SAVE_ERROR;
+    return;
+  }
+
+  const saved = await sendPracticeRequest("POST", "/api/practices", { title, dueDate });
+  if (saved) {
+    practiceForm.reset();
+    practiceTitleInput.focus();
   }
 });
 

@@ -10,7 +10,14 @@ import { readFile, rename, writeFile } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join, resolve, sep } from "node:path";
 
-import { addStudent, removeStudent, updateStudent } from "./webs/lliuraments.js";
+import {
+  addPractice,
+  addStudent,
+  removePractice,
+  removeStudent,
+  updatePractice,
+  updateStudent,
+} from "./webs/lliuraments.js";
 
 const MAX_BODY_BYTES = 100 * 1024; // 100 kB request-body limit.
 
@@ -146,6 +153,86 @@ function handleStudentWrite(request, response, dataFile, action, id) {
   });
 }
 
+// True only for a real calendar date in strict YYYY-MM-DD form. The day is
+// checked against the actual month length (leap years included), so values
+// like "2026-13-45" or "2026-02-30" are rejected.
+function isValidDueDate(value) {
+  if (typeof value !== "string") return false;
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!match) return false;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (month < 1 || month > 12 || day < 1) return false;
+  const isLeap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+  const daysInMonth = [31, isLeap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  return day <= daysInMonth[month - 1];
+}
+
+// Shared handler for POST /api/practices, PUT /api/practices/:id and
+// DELETE /api/practices/:id.
+function handlePracticeWrite(request, response, dataFile, action, id) {
+  readRequestBody(request, (bodyError, body) => {
+    if (bodyError === "tooLarge") {
+      sendJson(response, 400, { error: "Payload too large" });
+      return;
+    }
+    if (bodyError) {
+      sendJson(response, 400, { error: "Bad request" });
+      return;
+    }
+
+    let fields = null;
+    if (action !== "remove") {
+      let payload;
+      try {
+        payload = JSON.parse(body);
+      } catch {
+        sendJson(response, 400, { error: "Invalid JSON body" });
+        return;
+      }
+      const isNonEmpty = (value) => typeof value === "string" && value.trim() !== "";
+      if (
+        !payload ||
+        typeof payload !== "object" ||
+        Array.isArray(payload) ||
+        !isNonEmpty(payload.title) ||
+        !isValidDueDate(payload.dueDate)
+      ) {
+        sendJson(response, 400, { error: "Title and a valid due date are required" });
+        return;
+      }
+      fields = { title: payload.title.trim(), dueDate: payload.dueDate };
+    }
+
+    readSnapshot(dataFile, (readError, snapshot) => {
+      if (readError) {
+        sendJson(response, 500, { error: "No s'han pogut carregar les dades." });
+        return;
+      }
+
+      let updated;
+      if (action === "add") updated = addPractice(snapshot, fields);
+      else if (action === "update") updated = updatePractice(snapshot, id, fields);
+      else updated = removePractice(snapshot, id);
+
+      // The mutators return their input unchanged when the id does not exist.
+      if (updated === snapshot) {
+        sendJson(response, 404, { error: "Practice not found" });
+        return;
+      }
+
+      writeSnapshot(dataFile, updated, (writeError) => {
+        if (writeError) {
+          sendJson(response, 500, { error: "No s'han pogut desar les dades." });
+          return;
+        }
+        sendJson(response, 200, updated);
+      });
+    });
+  });
+}
+
 // Build the server. `dataFile` is the absolute path of the JSON database and
 // `websDir` is the directory static files may be served from.
 export function createServer(dataFile, websDir = fileURLToPath(new URL("./webs", import.meta.url))) {
@@ -215,6 +302,36 @@ export function createServer(dataFile, websDir = fileURLToPath(new URL("./webs",
         return;
       }
       handleStudentWrite(
+        request,
+        response,
+        dataFile,
+        request.method === "PUT" ? "update" : "remove",
+        id,
+      );
+      return;
+    }
+
+    if (pathname === "/api/practices") {
+      if (request.method !== "POST") {
+        sendJson(response, 405, { error: "Method not allowed" });
+        return;
+      }
+      handlePracticeWrite(request, response, dataFile, "add");
+      return;
+    }
+
+    const practiceMatch = /^\/api\/practices\/(\d+)$/.exec(pathname);
+    if (practiceMatch) {
+      if (request.method !== "PUT" && request.method !== "DELETE") {
+        sendJson(response, 405, { error: "Method not allowed" });
+        return;
+      }
+      const id = Number(practiceMatch[1]);
+      if (!Number.isInteger(id)) {
+        sendJson(response, 404, { error: "Practice not found" });
+        return;
+      }
+      handlePracticeWrite(
         request,
         response,
         dataFile,
