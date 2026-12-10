@@ -32,5 +32,6 @@ build/
 # Entorns i secrets
 .env
 .env.*
+*.env
 *.pem
 *.key

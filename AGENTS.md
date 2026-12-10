@@ -35,8 +35,9 @@ This repository is driven by Spec Driven Development: an orchestrator agent, a p
 - `data/lliuraments.json`: the whole database, read per request and rewritten atomically on every change.
 - `tests/`: unit tests (`lliuraments.test.mjs`) and API tests (`api.test.mjs`).
 - `package.json`: `npm start` (`node server.js`) and `npm test` (`node --test`); ES modules (`"type": "module"`), zero dependencies and no build step.
+- `cli/`: a separate command-line app (Node.js 20 or newer, ES modules, zero dependencies, no web server) with its own `package.json`; `npm start` runs `node ./src/app.js`. It loads `cli/settings.env`, sends the user's question to an OpenAI-compatible chat completions endpoint through `src/llm.js`, and resolves function calls with `src/tools.js`, which reads `data/lliuraments.json` directly and never writes it. `cli/settings.env` holds the secrets (`OPENAI_BASE_URL`, `OPENAI_API_KEY`, `OPENAI_MODEL`, `TEMPERATURE`, `MAX_TOKENS`) and is git-ignored by the `*.env` rule; `cli/settings.env.example` is the committed template.
 - `opencode.json`: the OpenCode configuration — the default agent is `build` and `git push` asks for permission before running.
-- The app runs with `npm start` and opens at `http://localhost:3000`.
+- The web app runs with `npm start` at the repository root and opens at `http://localhost:3000`.
 
 ## Validation
 
@@ -48,5 +49,5 @@ This repository is driven by Spec Driven Development: an orchestrator agent, a p
 ## Language
 
 - Always write in English — even when the user writes in Catalan: the whole harness (agent, command and skill files, and this AGENTS.md), code, comments, file and function and variable names, JSON keys, PLAN.md, task files and commit messages.
-- Catalan is used only for the text the user sees in the web UI and in README.md.
+- Catalan is used only for the text the user sees in the web UI and in the root README.md.
 - Answer the user in the user's own language.
