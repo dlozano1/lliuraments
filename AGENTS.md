@@ -55,5 +55,7 @@ This repository is driven by Spec Driven Development: an orchestrator agent, a p
 
 # MCPs
 - GitHub MCP: configured globally; the token is read from ~/.secrets/github_token. Never write the token in any file.
-- Playwright MCP: available to inspect, debug and interact with websites.
+- Playwright MCP: available to inspect, debug and interact with websites. It writes its session artifacts (logs, screenshots, snapshots) to `.playwright-mcp/` at the repository root; that folder is git-ignored by its own `.gitignore` and never committed.
 - deliveries MCP: local server in `.agents/mcp/deliveries/`, registered in `opencode.json`; consults, adds and removes deliveries in `data/lliuraments.json` (see Project structure).
+- Google Drive and Google Sheets MCPs: configured globally; act on my Google account with OAuth (drive scope). Creating files is allowed; every other Drive tool asks me first; sharing is denied.
+- Gmail MCP: configured globally (gmail.modify scope). Every Gmail tool asks me first, including sending; creating filters is denied.
