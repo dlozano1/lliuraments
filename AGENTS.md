@@ -36,7 +36,8 @@ This repository is driven by Spec Driven Development: an orchestrator agent, a p
 - `tests/`: unit tests (`lliuraments.test.mjs`) and API tests (`api.test.mjs`).
 - `package.json`: `npm start` (`node server.js`) and `npm test` (`node --test`); ES modules (`"type": "module"`), zero dependencies and no build step.
 - `cli/`: a separate command-line app (Node.js 20 or newer, ES modules, zero dependencies, no web server) with its own `package.json`; `npm start` runs `node ./src/app.js`. It loads `cli/settings.env`, sends the user's question to an OpenAI-compatible chat completions endpoint through `src/llm.js`, and resolves function calls with `src/tools.js`, which reads `data/lliuraments.json` directly and never writes it. `cli/settings.env` holds the secrets (`OPENAI_BASE_URL`, `OPENAI_API_KEY`, `OPENAI_MODEL`, `TEMPERATURE`, `MAX_TOKENS`) and is git-ignored by the `*.env` rule; `cli/settings.env.example` is the committed template.
-- `opencode.json`: the OpenCode configuration — the default agent is `build` and `git push` asks for permission before running.
+- `.agents/mcp/deliveries/`: a local MCP server (ES modules, Node.js 20 or newer) that lets an agent consult, add and remove deliveries in `data/lliuraments.json` without editing the file by hand. It exposes three tools — `list_pending` (optional `group`), `add_delivery` (`studentId`, `practiceId`, `date` in `YYYY-MM-DD`) and `remove_delivery` (`studentId`, `practiceId`) — with clear validation errors that save nothing. Its only dependencies are `@modelcontextprotocol/sdk` and `zod`; it resolves the data file from `import.meta.url` (not the cwd) and saves it as JSON with 2-space indentation. The pure logic (`listPending`, `addDelivery`, `removeDelivery`) is exported and tested in `server.test.js` with `node:test`/`node:assert` and inline sample data — the tests never read or modify `data/lliuraments.json`. Run its tests with `npm --prefix .agents/mcp/deliveries test`.
+- `opencode.json`: the OpenCode configuration — the default agent is `build`, `git push` asks for permission before running, and the `deliveries` MCP server is registered as a local server (`mcp.servers.deliveries`, command `["node", ".agents/mcp/deliveries/server.js"]`).
 - The web app runs with `npm start` at the repository root and opens at `http://localhost:3000`.
 
 ## Validation
@@ -51,3 +52,8 @@ This repository is driven by Spec Driven Development: an orchestrator agent, a p
 - Always write in English — even when the user writes in Catalan: the whole harness (agent, command and skill files, and this AGENTS.md), code, comments, file and function and variable names, JSON keys, PLAN.md, task files and commit messages.
 - Catalan is used only for the text the user sees in the web UI and in the root README.md.
 - Answer the user in the user's own language.
+
+# MCPs
+- GitHub MCP: configured globally; the token is read from ~/.secrets/github_token. Never write the token in any file.
+- Playwright MCP: available to inspect, debug and interact with websites.
+- deliveries MCP: local server in `.agents/mcp/deliveries/`, registered in `opencode.json`; consults, adds and removes deliveries in `data/lliuraments.json` (see Project structure).
