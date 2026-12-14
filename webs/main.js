@@ -6,6 +6,7 @@ import {
   cellState,
   daysLeft,
   deliveryPercent,
+  filterStudentsByName,
   formatDate,
   isLocked,
   STATES,
@@ -17,6 +18,7 @@ const statusEl = document.getElementById("status");
 const tableEl = document.getElementById("matrix");
 const headRowEl = document.getElementById("matrix-head");
 const bodyEl = document.getElementById("matrix-body");
+const studentSearchInput = document.getElementById("student-search");
 
 const studentsStatusEl = document.getElementById("students-status");
 const studentForm = document.getElementById("student-form");
@@ -32,13 +34,15 @@ const SAVE_ERROR = "S'ha produït un error. Torna-ho a provar.";
 const UNDO_CONFIRM = "Segur que vols desmarcar el lliurament?";
 
 // The last snapshot received from the server, the row or column currently
-// being edited, the cell whose delivery editor is open, and the cell that
-// should regain focus once its editor closes (null when nothing is pending).
+// being edited, the cell whose delivery editor is open, the cell that should
+// regain focus once its editor closes (null when nothing is pending), and the
+// current name-search query (a view concern, never sent to the API).
 let currentData = null;
 let editingId = null;
 let editingPracticeId = null;
 let editingCell = null;
 let returnFocusCell = null;
+let searchQuery = "";
 
 // Replace the whole table content with a plain message (no table shown).
 function showMessage(message) {
@@ -453,10 +457,18 @@ function render(data) {
     return;
   }
 
+  // The name search is a view concern: it only decides which rows are shown,
+  // the practice columns and the per-row data of the matching students stay.
+  const visibleStudents = filterStudentsByName(students, searchQuery);
+  if (visibleStudents.length === 0) {
+    showMessage("Cap alumne coincideix.");
+    return;
+  }
+
   buildHeader(data);
 
   bodyEl.replaceChildren();
-  for (const student of students) {
+  for (const student of visibleStudents) {
     if (student.id === editingId) {
       bodyEl.appendChild(buildEditRow(student, practices.length + 3));
     } else {
@@ -684,6 +696,15 @@ practiceForm.addEventListener("submit", async (event) => {
     practiceForm.reset();
     practiceTitleInput.focus();
   }
+});
+
+// --- Name search -------------------------------------------------------------
+
+// Filtering is a pure view concern: every keystroke re-renders the rows from
+// the last snapshot with `filterStudentsByName`, with no request to the API.
+studentSearchInput.addEventListener("input", () => {
+  searchQuery = studentSearchInput.value;
+  if (currentData) render(currentData);
 });
 
 async function load() {

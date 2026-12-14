@@ -9,6 +9,7 @@ import {
   cellState,
   daysLeft,
   deliveryPercent,
+  filterStudentsByName,
   formatDate,
   isLocked,
   markDelivery,
@@ -106,6 +107,65 @@ test("daysLeft is positive in the future, zero on the day and negative in the pa
   assert.equal(daysLeft("2026-12-12", "2026-12-07"), 5);
   assert.equal(daysLeft("2026-12-07", "2026-12-07"), 0);
   assert.equal(daysLeft("2026-11-30", "2026-12-07"), -7);
+});
+
+// --- Name search -------------------------------------------------------------
+
+const searchStudents = [
+  { id: 1, name: "Aitana Ruiz", group: "DAM1" },
+  { id: 2, name: "Marc Soler", group: "DAM1" },
+  { id: 3, name: "Nerea Bosch", group: "DAM2" },
+  { id: 4, name: "Pol Vidal", group: "DAM2" },
+];
+
+test("filterStudentsByName matches a case-insensitive partial name", () => {
+  assert.deepEqual(
+    filterStudentsByName(searchStudents, "sol").map((student) => student.id),
+    [2],
+  );
+  assert.deepEqual(
+    filterStudentsByName(searchStudents, "RUI").map((student) => student.id),
+    [1],
+  );
+  assert.deepEqual(
+    filterStudentsByName(searchStudents, "bosch").map((student) => student.id),
+    [3],
+  );
+});
+
+test("filterStudentsByName keeps the original order of the matches", () => {
+  // "n" matches ids 1 and 3 but not 2, so the gap proves the order holds.
+  assert.deepEqual(
+    filterStudentsByName(searchStudents, "n").map((student) => student.id),
+    [1, 3],
+  );
+});
+
+test("filterStudentsByName returns all students for an empty query", () => {
+  assert.deepEqual(filterStudentsByName(searchStudents, ""), searchStudents);
+});
+
+test("filterStudentsByName returns all students for a whitespace-only query", () => {
+  assert.deepEqual(filterStudentsByName(searchStudents, "   "), searchStudents);
+});
+
+test("filterStudentsByName returns an empty array when nothing matches", () => {
+  assert.deepEqual(filterStudentsByName(searchStudents, "zzz"), []);
+});
+
+test("filterStudentsByName does not mutate its arguments", () => {
+  const original = structuredClone(searchStudents);
+
+  const result = filterStudentsByName(searchStudents, "sol");
+
+  assert.notStrictEqual(result, searchStudents);
+  assert.deepEqual(searchStudents, original, "the input array must not be mutated");
+  assert.deepEqual(result, [searchStudents[1]]);
+});
+
+test("filterStudentsByName returns an empty array for a non-array input", () => {
+  assert.deepEqual(filterStudentsByName(undefined, "a"), []);
+  assert.deepEqual(filterStudentsByName(null, "a"), []);
 });
 
 // --- Student mutation helpers ---------------------------------------------

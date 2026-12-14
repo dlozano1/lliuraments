@@ -122,6 +122,13 @@ footer {
   white-space: nowrap;
 }
 
+/* The name-search field sits above the table: compact, never full width, and
+   it fits every viewport from 360px up. */
+.search-field {
+  margin-bottom: var(--space-4);
+  max-width: 20rem;
+}
+
 /* --- Table -------------------------------------------------------------- */
 
 .table-scroll {

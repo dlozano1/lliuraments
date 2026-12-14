@@ -85,6 +85,7 @@ Unknown ids → 404; malformed body or date → 400, always with body `{ "error"
 4. T04 [done] · Marking — `tasks/T04-marking.md` (Depends on: T01)
 5. T05 [done] · Undo — `tasks/T05-undo.md` (Depends on: T04)
 6. T06 [done] · Summaries & polish — `tasks/T06-summaries-polish.md` (Depends on: T01, T02, T03, T04, T05)
+7. T07 [done] · Filter students by name — `tasks/T07-filter-students-by-name.md` (Depends on: T01, T02)
 
 ## Design decisions to confirm
 

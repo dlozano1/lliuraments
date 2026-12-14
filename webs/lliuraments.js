@@ -55,6 +55,19 @@ export function formatDate(isoDate) {
   return `${day}/${month}/${year}`;
 }
 
+// Return a new array with the students whose name contains `query` as a
+// case-insensitive substring, in their original order. An empty or
+// whitespace-only query matches every student. The arguments are never mutated.
+export function filterStudentsByName(students, query) {
+  const list = Array.isArray(students) ? students : [];
+  const needle = typeof query === "string" ? query.trim().toLowerCase() : "";
+  if (!needle) return [...list];
+  return list.filter((student) =>
+    typeof student.name === "string" &&
+    student.name.toLowerCase().includes(needle),
+  );
+}
+
 // Count how many practices a student has done on time, late or still pending.
 // One count per practice, derived with `cellState`, so a practice with no
 // delivery row for the student counts as pending. The arguments are never
