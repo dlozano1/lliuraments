@@ -4,6 +4,27 @@
   "permissions": [
     { "action": "shell", "resource": "git push *", "effect": "ask" }
   ],
+  "providers": {
+    "local": {
+      "name": "Ollama local",
+      "package": "@opencode/ai/providers/openai-compatible",
+      "settings": {
+        "baseURL": "http://127.0.0.1:11434/v1"
+      },
+      "models": {
+        "lfm3:1.7b-q4_K_M": {
+          "name": "LFM3 1.7B Q4_K_M",
+          "limit": { "context": 32768, "output": 8192 },
+          "capabilities": {
+            "tools": true,
+            "input": ["text"],
+            "output": ["text"],
+            "reasoning": { "supported": true }
+          }
+        }
+      }
+    }
+  },
   "mcp": {
     "servers": {
       "deliveries": {
