@@ -23,6 +23,9 @@ yarn-error.log*
 package-lock.json
 yarn.lock
 
+# RAG local (mcp-local-rag: base de dades LanceDB i cache de models)
+.rag/
+
 # Builds i artefactes
 dist/
 build/
